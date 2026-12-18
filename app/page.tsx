@@ -105,6 +105,7 @@ export default function Home() {
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const toastTimerRef = useRef<number | null>(null);
   const activeChatSessionRef = useRef<ChatSession | null>(null);
+  const chatSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [shopifyConnectionStatus, setShopifyConnectionStatus] =
     useState<ShopifyConnectionStatus>("checking");
   const [shopDomain, setShopDomain] = useState("");
@@ -156,20 +157,29 @@ export default function Home() {
       return;
     }
 
-    try {
-      const session = getAllSessions()[0] ?? createNewSession();
-      const sessions = getAllSessions();
+    let cancelled = false;
+    void (async () => {
+      let sessions = await getAllSessions();
+      if (sessions.length === 0) {
+        sessions = [await createNewSession()];
+      }
+      if (cancelled) return;
+
+      const session = sessions[0];
       activeChatSessionRef.current = session;
-      // Sync saved browser data into the dashboard after unlock.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setChatSessions(sessions);
       setChatSession(session);
-    } catch (error) {
+    })().catch((error: unknown) => {
+      if (cancelled) return;
       activeChatSessionRef.current = null;
       setChatSessions([]);
       setChatSession(null);
       showToast("error", `Unable to load saved chat history: ${errorMessage(error)}`);
-    }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [isUnlocked, showToast]);
 
   const updateChatMessages = useCallback(
@@ -183,15 +193,29 @@ export default function Home() {
         updatedAt: Date.now(),
       };
 
-      try {
-        saveSession(updatedSession);
-        const savedSession = getSession(session.id) ?? updatedSession;
-        activeChatSessionRef.current = savedSession;
-        setChatSessions(getAllSessions());
-        setChatSession(savedSession);
-      } catch (error) {
+      activeChatSessionRef.current = updatedSession;
+      setChatSession(updatedSession);
+      setChatSessions((current) =>
+        [updatedSession, ...current.filter((item) => item.id !== sessionId)].sort(
+          (first, second) => second.updatedAt - first.updatedAt,
+        ),
+      );
+
+      const saveOperation = chatSaveQueueRef.current.then(async () => {
+        const savedSession = await saveSession(updatedSession);
+        const sessions = await getAllSessions();
+        setChatSessions(sessions);
+        if (
+          activeChatSessionRef.current?.id === sessionId &&
+          activeChatSessionRef.current.updatedAt === updatedSession.updatedAt
+        ) {
+          activeChatSessionRef.current = savedSession;
+          setChatSession(savedSession);
+        }
+      });
+      chatSaveQueueRef.current = saveOperation.catch((error: unknown) => {
         showToast("error", `Unable to save chat history: ${errorMessage(error)}`);
-      }
+      });
     },
     [showToast],
   );
@@ -206,11 +230,11 @@ export default function Home() {
     [activeChatSessionId, updateChatMessages],
   );
 
-  const startNewChat = useCallback(() => {
+  const startNewChat = useCallback(async () => {
     try {
-      const session = createNewSession();
+      const session = await createNewSession();
       activeChatSessionRef.current = session;
-      setChatSessions(getAllSessions());
+      setChatSessions((current) => [session, ...current]);
       setChatSession(session);
       setActiveTab("assistant");
     } catch (error) {
@@ -219,17 +243,17 @@ export default function Home() {
   }, [showToast]);
 
   const selectChatSession = useCallback(
-    (id: string) => {
+    async (id: string) => {
       try {
-        const session = getSession(id);
+        const session = await getSession(id);
         if (!session) {
-          setChatSessions(getAllSessions());
+          setChatSessions(await getAllSessions());
           showToast("error", "That saved conversation is no longer available.");
           return;
         }
 
         activeChatSessionRef.current = session;
-        setChatSessions(getAllSessions());
+        setChatSessions(await getAllSessions());
         setChatSession(session);
         setActiveTab("assistant");
       } catch (error) {
@@ -240,11 +264,11 @@ export default function Home() {
   );
 
   const removeChatSession = useCallback(
-    (id: string) => {
+    async (id: string) => {
       try {
-        const session = getSession(id);
+        const session = await getSession(id);
         if (!session) {
-          setChatSessions(getAllSessions());
+          setChatSessions(await getAllSessions());
           return;
         }
 
@@ -256,14 +280,15 @@ export default function Home() {
           return;
         }
 
-        deleteSession(id);
-        let sessions = getAllSessions();
+        await deleteSession(id);
+        let sessions = await getAllSessions();
 
         if (activeChatSessionRef.current?.id === id) {
-          const nextSession = sessions[0] ?? createNewSession();
+          const nextSession =
+            sessions[0] ?? (await createNewSession());
           activeChatSessionRef.current = nextSession;
           setChatSession(nextSession);
-          sessions = getAllSessions();
+          if (sessions.length === 0) sessions = [nextSession];
         }
 
         setChatSessions(sessions);
