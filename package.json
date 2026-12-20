@@ -11,7 +11,10 @@
   "dependencies": {
     "@ai-sdk/google": "^4.0.126",
     "@ai-sdk/react": "^4.0.186",
+    "@shopify/shopify-api": "^15.1.5",
     "ai": "^7.0.181",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
     "framer-motion": "^14.14.0",
     "lucide-react": "^1.80.0",
     "mongodb": "^7.10.0",

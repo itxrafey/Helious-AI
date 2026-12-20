@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { getShopifyRequestContext } from "@/lib/shopify-context";
 
 type ShopifyProductStatus = "ACTIVE" | "ARCHIVED" | "DRAFT";
 
@@ -96,46 +97,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-let cachedAccessToken: string | undefined;
-let cachedAccessTokenExpiresAt = 0;
-let accessTokenRequest: Promise<string> | null = null;
-
-function getShopifyStoreHost(): string {
-  const storeDomain = process.env.SHOPIFY_STORE_DOMAIN?.trim();
-
-  if (!storeDomain) {
-    throw new Error("Missing required environment variable: SHOPIFY_STORE_DOMAIN");
-  }
-
-  let storeUrl: URL;
-  try {
-    storeUrl = new URL(
-      /^https?:\/\//i.test(storeDomain)
-        ? storeDomain
-        : `https://${storeDomain}`,
-    );
-  } catch {
-    throw new Error(
-      "SHOPIFY_STORE_DOMAIN must be a valid Shopify hostname or URL.",
-    );
-  }
-
-  if (
-    !storeUrl.hostname ||
-    (storeUrl.protocol !== "https:" && storeUrl.protocol !== "http:") ||
-    storeUrl.username ||
-    storeUrl.password ||
-    storeUrl.port ||
-    !storeUrl.hostname.toLowerCase().endsWith(".myshopify.com")
-  ) {
-    throw new Error(
-      "SHOPIFY_STORE_DOMAIN must be the store's *.myshopify.com domain, not an admin.shopify.com dashboard URL.",
-    );
-  }
-
-  return storeUrl.host;
-}
-
 function redactSecret(message: string, secret: string): string {
   return message.split(secret).join("[redacted]");
 }
@@ -158,107 +119,14 @@ function formatErrors(errors: unknown, accessToken: string): string | undefined 
   return formatted || undefined;
 }
 
-async function requestShopifyAccessToken(): Promise<string> {
-  const storeHost = getShopifyStoreHost();
-  const clientId = process.env.SHOPIFY_CLIENT_ID;
-  const clientSecret = process.env.SHOPIFY_CLIENT_SECRET;
-
-  if (!clientId) {
-      throw new Error("Missing required environment variable: SHOPIFY_CLIENT_ID");
-  }
-
-  if (!clientSecret) {
-      throw new Error(
-        "Missing required environment variable: SHOPIFY_CLIENT_SECRET",
-      );
-  }
-
-  const response = await fetch(
-      `https://${storeHost}/admin/oauth/access_token`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client_id: clientId,
-          client_secret: clientSecret,
-          grant_type: "client_credentials",
-        }),
-        cache: "no-store",
-      },
-  );
-
-  let responseBody: unknown;
-  try {
-      responseBody = await response.json();
-  } catch {
-      throw new Error(
-        `Shopify OAuth token endpoint returned invalid JSON (HTTP ${response.status}).`,
-      );
-  }
-
-  if (!response.ok) {
-      const errorDetail = isRecord(responseBody)
-        ? [
-            responseBody.error_description,
-            responseBody.error,
-            responseBody.errors,
-          ].find((value): value is string => typeof value === "string")
-        : undefined;
-      const safeErrorDetail = errorDetail
-        ? redactSecret(errorDetail, clientSecret)
-        : undefined;
-
-      throw new Error(
-        `Shopify OAuth token request failed with HTTP ${response.status} ${response.statusText}${safeErrorDetail ? `: ${safeErrorDetail}` : "."}`,
-      );
-  }
-
-  if (
-      !isRecord(responseBody) ||
-      typeof responseBody.access_token !== "string" ||
-      !responseBody.access_token ||
-      typeof responseBody.expires_in !== "number" ||
-      !Number.isFinite(responseBody.expires_in) ||
-      responseBody.expires_in <= 0
-  ) {
-      throw new Error(
-        "Shopify OAuth token endpoint returned an invalid access token or expiration.",
-      );
-  }
-
-  cachedAccessToken = responseBody.access_token;
-  const lifetimeMs = responseBody.expires_in * 1000;
-  const refreshBufferMs = Math.min(60_000, lifetimeMs * 0.1);
-  cachedAccessTokenExpiresAt = Date.now() + lifetimeMs - refreshBufferMs;
-
-  return cachedAccessToken;
-}
-
-export async function getShopifyAccessToken(): Promise<string> {
-  if (cachedAccessToken && Date.now() < cachedAccessTokenExpiresAt) {
-      return cachedAccessToken;
-  }
-
-  if (!accessTokenRequest) {
-      accessTokenRequest = requestShopifyAccessToken();
-  }
-
-  try {
-      return await accessTokenRequest;
-  } finally {
-      accessTokenRequest = null;
-  }
-}
-
 export async function shopifyAdminFetch<T>(
   query: string,
   variables: Record<string, unknown> = {},
 ): Promise<T> {
-  const storeHost = getShopifyStoreHost();
-  const accessToken = await getShopifyAccessToken();
+  const { shopDomain, accessToken } = getShopifyRequestContext();
 
   const response = await fetch(
-      `https://${storeHost}/admin/api/2026-04/graphql.json`,
+      `https://${shopDomain}/admin/api/2026-04/graphql.json`,
     {
       method: "POST",
       headers: {

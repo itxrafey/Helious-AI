@@ -1,34 +1,30 @@
 import { z } from "zod";
+import { getAuthenticatedUser, hasSameOrigin } from "@/lib/auth";
 import { getMongoDatabase } from "@/lib/mongodb";
+import { assertShopMembership, ShopAccessError } from "@/lib/shops";
 
+const shopIdSchema = z.string().uuid();
 const chatSessionSchema = z.object({
-  id: z.string().min(1).max(100),
+  id: z.string().uuid(),
   title: z.string().max(200),
   updatedAt: z.number().finite().nonnegative(),
   messages: z.array(z.unknown()).max(2000),
+  shopId: shopIdSchema,
+});
+const deleteBodySchema = z.object({
+  id: z.string().uuid(),
+  shopId: shopIdSchema,
 });
 
-const postBodySchema = z.union([
-  chatSessionSchema,
-  z.array(chatSessionSchema).min(1).max(100),
-]);
-
-const deleteBodySchema = z.object({ id: z.string().min(1).max(100) });
-
-type ChatSession = z.infer<typeof chatSessionSchema>;
-
-function isAuthorized(request: Request): boolean {
-  const adminPassword = process.env.ADMIN_CHAT_PASSWORD;
-  return Boolean(
-    adminPassword &&
-      request.headers.get("x-admin-password") === adminPassword,
-  );
-}
+type ChatSession = z.infer<typeof chatSessionSchema> & { userId: string };
 
 function errorResponse(error: unknown): Response {
-  console.error("Chat history MongoDB request failed:", error);
+  if (error instanceof ShopAccessError) {
+    return Response.json({ error: error.message }, { status: error.status });
+  }
+  console.error("Could not access chat history:", error);
   return Response.json(
-    { error: "Could not access chat history in MongoDB." },
+    { error: "Could not access chat history." },
     { status: 500 },
   );
 }
@@ -77,42 +73,56 @@ function normalizeSession(session: ChatSession): ChatSession {
   return session;
 }
 
-async function getSessions() {
-  const collection = (await getMongoDatabase()).collection<ChatSession>(
-    "chat_sessions",
-  );
-  return collection
-    .find({}, { projection: { _id: 0 } })
-    .sort({ updatedAt: -1 })
-    .toArray();
-}
-
 export async function GET(request: Request) {
-  if (!isAuthorized(request)) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await getAuthenticatedUser(request);
+  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
+  const url = new URL(request.url);
+  const shopIdResult = shopIdSchema.safeParse(url.searchParams.get("shopId"));
+  if (!shopIdResult.success) {
+    return Response.json({ error: "A valid shopId is required." }, { status: 400 });
   }
 
   try {
-    const id = new URL(request.url).searchParams.get("id");
+    await assertShopMembership(user.uid, shopIdResult.data);
+    const collection = (await getMongoDatabase()).collection<ChatSession>(
+      "chat_sessions",
+    );
+    const id = url.searchParams.get("id");
+    const filter = {
+      userId: user.uid,
+      shopId: shopIdResult.data,
+      ...(id ? { id } : {}),
+    };
+
     if (id) {
-      const session = await (
-        await getMongoDatabase()
-      )
-        .collection<ChatSession>("chat_sessions")
-        .findOne({ id }, { projection: { _id: 0 } });
-      return Response.json(session);
+      const session = await collection.findOne(filter, {
+        projection: { _id: 0, userId: 0 },
+      });
+      return Response.json(session, {
+        headers: { "Cache-Control": "no-store" },
+      });
     }
 
-    return Response.json(await getSessions());
+    const sessions = await collection
+      .find(filter, { projection: { _id: 0, userId: 0 } })
+      .sort({ updatedAt: -1 })
+      .toArray();
+    return Response.json(sessions, {
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (error) {
     return errorResponse(error);
   }
 }
 
 export async function POST(request: Request) {
-  if (!isAuthorized(request)) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasSameOrigin(request)) {
+    return Response.json({ error: "Invalid request origin." }, { status: 403 });
   }
+
+  const user = await getAuthenticatedUser(request);
+  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
   let requestBody: unknown;
   try {
@@ -121,45 +131,51 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid JSON request body." }, { status: 400 });
   }
 
-  const parsedBody = postBodySchema.safeParse(requestBody);
+  const parsedBody = chatSessionSchema.safeParse(requestBody);
   if (!parsedBody.success) {
     return Response.json({ error: "Invalid chat session data." }, { status: 400 });
   }
 
   try {
-    const collection = (await getMongoDatabase()).collection<ChatSession>(
-      "chat_sessions",
-    );
-    if (Array.isArray(parsedBody.data)) {
-      const sessions = parsedBody.data.map(normalizeSession);
-      await collection.bulkWrite(
-        sessions.map((session) => ({
-          updateOne: {
-            filter: { id: session.id },
-            update: { $set: session },
-            upsert: true,
-          },
-        })),
+    await assertShopMembership(user.uid, parsedBody.data.shopId);
+    const session = normalizeSession({
+      ...parsedBody.data,
+      userId: user.uid,
+      updatedAt: Date.now(),
+    });
+    await (await getMongoDatabase())
+      .collection<ChatSession>("chat_sessions")
+      .updateOne(
+        {
+          id: session.id,
+          userId: user.uid,
+          shopId: session.shopId,
+        },
+        { $set: session },
+        { upsert: true },
       );
-      return Response.json(await getSessions());
-    }
 
-    const session = normalizeSession(parsedBody.data);
-    await collection.updateOne(
-      { id: session.id },
-      { $set: session },
-      { upsert: true },
-    );
-    return Response.json(session);
+    const responseSession = {
+      id: session.id,
+      title: session.title,
+      updatedAt: session.updatedAt,
+      messages: session.messages,
+    };
+    return Response.json(responseSession, {
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (error) {
     return errorResponse(error);
   }
 }
 
 export async function DELETE(request: Request) {
-  if (!isAuthorized(request)) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasSameOrigin(request)) {
+    return Response.json({ error: "Invalid request origin." }, { status: 403 });
   }
+
+  const user = await getAuthenticatedUser(request);
+  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
   let requestBody: unknown;
   try {
@@ -170,15 +186,18 @@ export async function DELETE(request: Request) {
 
   const parsedBody = deleteBodySchema.safeParse(requestBody);
   if (!parsedBody.success) {
-    return Response.json({ error: "Invalid chat session ID." }, { status: 400 });
+    return Response.json({ error: "Invalid chat session request." }, { status: 400 });
   }
 
   try {
-    const result = await (
-      await getMongoDatabase()
-    )
+    await assertShopMembership(user.uid, parsedBody.data.shopId);
+    const result = await (await getMongoDatabase())
       .collection<ChatSession>("chat_sessions")
-      .deleteOne({ id: parsedBody.data.id });
+      .deleteOne({
+        id: parsedBody.data.id,
+        userId: user.uid,
+        shopId: parsedBody.data.shopId,
+      });
     return Response.json({ deleted: result.deletedCount > 0 });
   } catch (error) {
     return errorResponse(error);

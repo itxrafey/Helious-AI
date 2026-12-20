@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getAuthenticatedUser, hasSameOrigin } from "@/lib/auth";
 import {
   deleteProduct,
   getStoreOverview,
@@ -8,79 +9,99 @@ import {
   updateInventory,
   updateProduct,
 } from "@/lib/shopify-admin";
+import { ShopAccessError, withAuthorizedShop } from "@/lib/shops";
+
+const shopIdSchema = z.string().uuid();
 
 const postActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("updateInventory"),
+    shopId: shopIdSchema,
     inventoryItemId: z.string().min(1),
     quantity: z.number().int(),
   }),
   z.object({
     action: z.literal("deleteProduct"),
+    shopId: shopIdSchema,
     id: z.string().min(1),
   }),
   z.object({
     action: z.literal("toggleStatus"),
+    shopId: shopIdSchema,
     id: z.string().min(1),
   }),
 ]);
 
-function isAuthorized(request: Request): boolean {
-  const adminPassword = process.env.ADMIN_CHAT_PASSWORD;
-  return Boolean(
-    adminPassword &&
-      request.headers.get("x-admin-password") === adminPassword,
-  );
-}
-
 function errorResponse(error: unknown): Response {
-  const message =
-    error instanceof Error ? error.message : "Shopify request failed.";
-
-  return Response.json({ error: message }, { status: 500 });
+  if (error instanceof ShopAccessError) {
+    return Response.json({ error: error.message }, { status: error.status });
+  }
+  console.error("Shopify API request failed:", error);
+  return Response.json({ error: "Shopify request failed." }, { status: 500 });
 }
 
 export async function GET(request: Request) {
-  if (!isAuthorized(request)) {
+  const user = await getAuthenticatedUser(request);
+  if (!user) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const action = new URL(request.url).searchParams.get("action");
+  const url = new URL(request.url);
+  const action = url.searchParams.get("action");
+  const parsedShopId = shopIdSchema.safeParse(url.searchParams.get("shopId"));
+  if (!parsedShopId.success) {
+    return Response.json({ error: "A valid shopId is required." }, { status: 400 });
+  }
 
   try {
-    switch (action) {
-      case "products":
-        return Response.json(await listAllProducts());
-      case "orders":
-        return Response.json(await listOrders());
-      case "overview":
-        return Response.json(await getStoreOverview());
-      case "health": {
-        const data = await shopifyAdminFetch<{
-          shop: { name: string; myshopifyDomain: string };
-        }>(
-          `query CheckShopifyConnection {
-            shop {
-              name
-              myshopifyDomain
-            }
-          }`,
-        );
-        return Response.json(data.shop);
-      }
-      default:
-        return Response.json(
-          { error: "Invalid action. Use products, orders, or overview." },
-          { status: 400 },
-        );
+    const result = await withAuthorizedShop(
+      user.uid,
+      parsedShopId.data,
+      async () => {
+        switch (action) {
+          case "products":
+            return listAllProducts();
+          case "orders":
+            return listOrders();
+          case "overview":
+            return getStoreOverview();
+          case "health":
+            return shopifyAdminFetch<{
+              shop: { name: string; myshopifyDomain: string };
+            }>(
+              `query CheckShopifyConnection {
+                shop {
+                  name
+                  myshopifyDomain
+                }
+              }`,
+            ).then((data) => data.shop);
+          default:
+            return null;
+        }
+      },
+    );
+
+    if (result === null) {
+      return Response.json(
+        { error: "Invalid action. Use products, orders, overview, or health." },
+        { status: 400 },
+      );
     }
+
+    return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return errorResponse(error);
   }
 }
 
 export async function POST(request: Request) {
-  if (!isAuthorized(request)) {
+  if (!hasSameOrigin(request)) {
+    return Response.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+
+  const user = await getAuthenticatedUser(request);
+  if (!user) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -94,54 +115,60 @@ export async function POST(request: Request) {
   const parsedBody = postActionSchema.safeParse(requestBody);
   if (!parsedBody.success) {
     return Response.json(
-      {
-        error:
-          "Invalid action body. Provide updateInventory, deleteProduct, or toggleStatus with its required fields.",
-      },
+      { error: "Invalid Shopify action body." },
       { status: 400 },
     );
   }
 
   try {
-    switch (parsedBody.data.action) {
-      case "updateInventory": {
-        const result = await updateInventory({
-          inventoryItemId: parsedBody.data.inventoryItemId,
-          quantity: parsedBody.data.quantity,
-        });
-        return Response.json(result);
-      }
-      case "deleteProduct": {
-        const deletedProductId = await deleteProduct(parsedBody.data.id);
-        return Response.json({ deletedProductId });
-      }
-      case "toggleStatus": {
-        const { product } = await shopifyAdminFetch<{
-          product: { id: string; status: "ACTIVE" | "ARCHIVED" | "DRAFT" } | null;
-        }>(
-          `query GetProductStatus($id: ID!) {
-            product(id: $id) {
-              id
-              status
+    const result = await withAuthorizedShop(
+      user.uid,
+      parsedBody.data.shopId,
+      async () => {
+        switch (parsedBody.data.action) {
+          case "updateInventory":
+            return updateInventory({
+              inventoryItemId: parsedBody.data.inventoryItemId,
+              quantity: parsedBody.data.quantity,
+            });
+          case "deleteProduct":
+            return {
+              deletedProductId: await deleteProduct(parsedBody.data.id),
+            };
+          case "toggleStatus": {
+            const { product } = await shopifyAdminFetch<{
+              product: {
+                id: string;
+                status: "ACTIVE" | "ARCHIVED" | "DRAFT";
+              } | null;
+            }>(
+              `query GetProductStatus($id: ID!) {
+                product(id: $id) {
+                  id
+                  status
+                }
+              }`,
+              { id: parsedBody.data.id },
+            );
+
+            if (!product) {
+              throw new ShopAccessError("Product not found.", 404);
             }
-          }`,
-          { id: parsedBody.data.id },
-        );
 
-        if (!product) {
-          return Response.json({ error: "Product not found." }, { status: 404 });
+            const status = product.status === "ACTIVE" ? "DRAFT" : "ACTIVE";
+            return {
+              product: await updateProduct({
+                id: product.id,
+                status,
+                publishToOnlineStore: status === "ACTIVE",
+              }),
+            };
+          }
         }
+      },
+    );
 
-        const status = product.status === "ACTIVE" ? "DRAFT" : "ACTIVE";
-        const updatedProduct = await updateProduct({
-          id: product.id,
-          status,
-          publishToOnlineStore: status === "ACTIVE",
-        });
-
-        return Response.json({ product: updatedProduct });
-      }
-    }
+    return Response.json(result);
   } catch (error) {
     return errorResponse(error);
   }

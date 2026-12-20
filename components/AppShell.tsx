@@ -5,22 +5,23 @@ import {
   Bot,
   Boxes,
   Clock3,
-  LockKeyhole,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Package,
   Plus,
-  ShoppingBag,
   Trash2,
   TrendingUp,
   X,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import Image from "next/image";
 import {
   formatSessionRelativeTime,
   type ChatSession,
 } from "@/lib/chat-history";
+import type { ConnectedShop } from "@/components/AccessScreen";
 
 export type DashboardTab = "assistant" | "products" | "inventory" | "orders";
 export type ShopifyConnectionStatus =
@@ -33,12 +34,16 @@ type AppShellProps = {
   counts: Record<DashboardTab, string>;
   connectionStatus: ShopifyConnectionStatus;
   storeDomain: string;
+  shops: ConnectedShop[];
+  selectedShopId: string;
   sessions: ChatSession[];
   activeSessionId: string | null;
   onNavigate: (tab: DashboardTab) => void;
   onNewChat: () => void;
   onSelectSession: (id: string) => void;
   onDeleteSession: (id: string) => void;
+  onSelectShop: (shopId: string) => void;
+  onConnectShop: () => void;
   onLock: () => void;
   children: ReactNode;
 };
@@ -124,6 +129,37 @@ function ConnectionStatus({
   );
 }
 
+function StorePicker({
+  shops,
+  selectedShopId,
+  onSelectShop,
+  onConnectShop,
+}: Pick<AppShellProps, "shops" | "selectedShopId" | "onSelectShop" | "onConnectShop">) {
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <select
+        aria-label="Selected Shopify store"
+        value={selectedShopId}
+        onChange={(event) => onSelectShop(event.target.value)}
+        className="h-9 min-w-0 max-w-48 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+      >
+        {shops.map((shop) => (
+          <option key={shop.id} value={shop.id}>{shop.domain}</option>
+        ))}
+      </select>
+      <button
+        type="button"
+        onClick={onConnectShop}
+        aria-label="Connect another Shopify store"
+        title="Connect another Shopify store"
+        className="flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-emerald-50 hover:text-emerald-700"
+      >
+        <Plus size={16} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 function SidebarContent({
   activeTab,
   counts,
@@ -133,16 +169,30 @@ function SidebarContent({
   onNewChat,
   onSelectSession,
   onDeleteSession,
-}: Omit<AppShellProps, "children" | "connectionStatus" | "storeDomain" | "onLock">) {
+}: Omit<
+  AppShellProps,
+  | "children"
+  | "connectionStatus"
+  | "storeDomain"
+  | "shops"
+  | "selectedShopId"
+  | "onSelectShop"
+  | "onConnectShop"
+  | "onLock"
+>) {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
       <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200/80 px-5">
-        <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-700 text-white">
-          <ShoppingBag size={18} />
-        </div>
+        <Image
+          src="/helious-ai-mark.png"
+          alt=""
+          width={36}
+          height={36}
+          className="size-9 rounded-xl bg-[#eff8e0] object-contain p-0.5"
+        />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold tracking-tight text-slate-900">
-            ShopifyStore AI
+            Helious AI
           </p>
           <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-500">
             Merchant workspace
@@ -286,12 +336,16 @@ export default function AppShell({
   counts,
   connectionStatus,
   storeDomain,
+  shops,
+  selectedShopId,
   sessions,
   activeSessionId,
   onNavigate,
   onNewChat,
   onSelectSession,
   onDeleteSession,
+  onSelectShop,
+  onConnectShop,
   onLock,
   children,
 }: AppShellProps) {
@@ -373,6 +427,12 @@ export default function AppShell({
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            <StorePicker
+              shops={shops}
+              selectedShopId={selectedShopId}
+              onSelectShop={onSelectShop}
+              onConnectShop={onConnectShop}
+            />
             <ConnectionStatus
               status={connectionStatus}
               storeDomain={storeDomain}
@@ -381,10 +441,10 @@ export default function AppShell({
             <button
               type="button"
               onClick={lock}
-              aria-label="Lock dashboard"
+              aria-label="Sign out"
               className="flex size-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-rose-50 hover:text-rose-700"
             >
-              <LockKeyhole size={16} />
+              <LogOut size={16} />
             </button>
           </div>
         </header>
@@ -416,14 +476,20 @@ export default function AppShell({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <StorePicker
+              shops={shops}
+              selectedShopId={selectedShopId}
+              onSelectShop={onSelectShop}
+              onConnectShop={onConnectShop}
+            />
             <button
               type="button"
               onClick={lock}
-              aria-label="Lock dashboard"
-              title="Lock dashboard"
+              aria-label="Sign out"
+              title="Sign out"
               className="flex size-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
             >
-              <LockKeyhole size={16} aria-hidden="true" />
+              <LogOut size={16} aria-hidden="true" />
             </button>
             <ConnectionStatus
               status={connectionStatus}

@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ShopifyStore AI",
-  description: "ShopifyStore AI — Merchant Workspace & Shopify Inventory Copilot",
+  title: "Helious AI",
+  description: "Helious AI — Shopify inventory and store-management copilot",
 };
 
 export const viewport: Viewport = {

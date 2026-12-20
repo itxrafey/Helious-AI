@@ -19,7 +19,10 @@ import {
   saveSession,
   type ChatSession,
 } from "@/lib/chat-history";
-import PasswordLockScreen from "@/components/PasswordLockScreen";
+import AccessScreen, {
+  type AppUser,
+  type ConnectedShop,
+} from "@/components/AccessScreen";
 import ToastViewport, {
   type ToastNotification,
 } from "@/components/ToastViewport";
@@ -29,44 +32,17 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
-  type FormEvent,
 } from "react";
+import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
+import {
+  getFirebaseClientAuth,
+  isFirebaseClientConfigured,
+} from "@/lib/firebase-client";
 import type {
   ShopifyOrder,
   ShopifyProduct,
   ShopifyStoreOverview,
 } from "@/lib/shopify-admin";
-
-const PASSWORD_STORAGE_KEY = "shopify-inventory-admin-password";
-const PASSWORD_CHANGE_EVENT = "shopify-admin-password-change";
-
-function subscribeToPassword(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  window.addEventListener(PASSWORD_CHANGE_EVENT, onChange);
-  return () => {
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener(PASSWORD_CHANGE_EVENT, onChange);
-  };
-}
-
-function getSavedPassword() {
-  return window.localStorage.getItem(PASSWORD_STORAGE_KEY) ?? "";
-}
-
-function notifyPasswordChange() {
-  window.dispatchEvent(new Event(PASSWORD_CHANGE_EVENT));
-}
-
-function savePassword(password: string) {
-  window.localStorage.setItem(PASSWORD_STORAGE_KEY, password);
-  notifyPasswordChange();
-}
-
-function clearSavedPassword() {
-  window.localStorage.removeItem(PASSWORD_STORAGE_KEY);
-  notifyPasswordChange();
-}
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong.";
@@ -86,8 +62,14 @@ function statusLabel(status: string | null | undefined) {
 }
 
 export default function Home() {
-  const [passwordInput, setPasswordInput] = useState("");
-  const [lockError, setLockError] = useState("");
+  const [authUser, setAuthUser] = useState<AppUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authActionBusy, setAuthActionBusy] = useState(false);
+  const [shopConnectBusy, setShopConnectBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [shops, setShops] = useState<ConnectedShop[]>([]);
+  const [selectedShopId, setSelectedShopId] = useState("");
+  const [accessScreenOpen, setAccessScreenOpen] = useState(false);
   const [prefillPrompt, setPrefillPrompt] = useState("");
   const [assistantMessageCount, setAssistantMessageCount] = useState(0);
   const [activeTab, setActiveTab] = useState<DashboardTab>("assistant");
@@ -109,12 +91,8 @@ export default function Home() {
   const [shopifyConnectionStatus, setShopifyConnectionStatus] =
     useState<ShopifyConnectionStatus>("checking");
   const [shopDomain, setShopDomain] = useState("");
-  const savedPassword = useSyncExternalStore(
-    subscribeToPassword,
-    getSavedPassword,
-    () => "",
-  );
-  const isUnlocked = Boolean(savedPassword);
+  const selectedShop = shops.find((shop) => shop.id === selectedShopId);
+  const isUnlocked = Boolean(authUser && selectedShop && !accessScreenOpen);
 
   const dismissToast = useCallback(() => {
     if (toastTimerRef.current !== null) {
@@ -152,14 +130,86 @@ export default function Home() {
   );
 
   useEffect(() => {
-    if (!isUnlocked) {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch("/api/auth/session", { cache: "no-store" });
+        const body = await response.json();
+        if (!response.ok) {
+          throw new Error(
+            typeof body.error === "string"
+              ? body.error
+              : "Could not verify your sign-in.",
+          );
+        }
+
+        const user = body.user as AppUser | null;
+        if (cancelled) return;
+        setAuthUser(user);
+        if (!user) return;
+
+        const shopsResponse = await fetch("/api/stores", { cache: "no-store" });
+        const shopsBody = await shopsResponse.json();
+        if (!shopsResponse.ok) {
+          throw new Error(
+            typeof shopsBody.error === "string"
+              ? shopsBody.error
+              : "Could not load connected stores.",
+          );
+        }
+        const connectedShops = shopsBody.shops as ConnectedShop[];
+        if (cancelled) return;
+        setShops(connectedShops);
+
+        const params = new URLSearchParams(window.location.search);
+        const callbackShopId = params.get("shopId");
+        const selected = connectedShops.find(
+          (shop) => shop.id === callbackShopId,
+        );
+        setSelectedShopId(selected?.id ?? connectedShops[0]?.id ?? "");
+        if (params.get("shopConnection") === "error") {
+          const reason = params.get("reason");
+          const reasonMessages: Record<string, string> = {
+            invalid_callback:
+              "Shopify’s authorization response could not be verified. Start the connection again.",
+            expired_authorization:
+              "This Shopify authorization expired. Start the connection again.",
+            token_exchange_failed:
+              "Shopify did not issue an access token. Check the Shopify app credentials, callback URL, and requested permissions.",
+            authorization_failed:
+              "The store authorization could not be saved. Check the server’s MongoDB and token-encryption configuration.",
+          };
+          setAuthError(
+            reasonMessages[reason ?? ""] ??
+              "Shopify could not complete authorization. Please try again.",
+          );
+        } else if (params.get("shopConnection") === "connected") {
+          showToast("success", "Shopify store connected successfully.");
+        }
+        if (params.has("shopConnection") || params.has("shopId")) {
+          window.history.replaceState({}, "", window.location.pathname);
+        }
+      } catch (error) {
+        if (!cancelled) setAuthError(errorMessage(error));
+      } finally {
+        if (!cancelled) setAuthLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!isUnlocked || !selectedShopId) {
       activeChatSessionRef.current = null;
       return;
     }
 
     let cancelled = false;
     void (async () => {
-      let sessions = await getAllSessions();
+      let sessions = await getAllSessions(selectedShopId);
       if (sessions.length === 0) {
         sessions = [await createNewSession()];
       }
@@ -180,7 +230,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, [isUnlocked, showToast]);
+  }, [isUnlocked, selectedShopId, showToast]);
 
   const updateChatMessages = useCallback(
     (sessionId: string, messages: UIMessage[]) => {
@@ -202,8 +252,9 @@ export default function Home() {
       );
 
       const saveOperation = chatSaveQueueRef.current.then(async () => {
-        const savedSession = await saveSession(updatedSession);
-        const sessions = await getAllSessions();
+        if (!selectedShopId) return;
+        const savedSession = await saveSession(updatedSession, selectedShopId);
+        const sessions = await getAllSessions(selectedShopId);
         setChatSessions(sessions);
         if (
           activeChatSessionRef.current?.id === sessionId &&
@@ -217,7 +268,7 @@ export default function Home() {
         showToast("error", `Unable to save chat history: ${errorMessage(error)}`);
       });
     },
-    [showToast],
+    [selectedShopId, showToast],
   );
 
   const activeChatSessionId = chatSession?.id;
@@ -231,6 +282,7 @@ export default function Home() {
   );
 
   const startNewChat = useCallback(async () => {
+    if (!selectedShopId) return;
     try {
       const session = await createNewSession();
       activeChatSessionRef.current = session;
@@ -240,35 +292,37 @@ export default function Home() {
     } catch (error) {
       showToast("error", `Unable to create a new chat: ${errorMessage(error)}`);
     }
-  }, [showToast]);
+  }, [selectedShopId, showToast]);
 
   const selectChatSession = useCallback(
     async (id: string) => {
+      if (!selectedShopId) return;
       try {
-        const session = await getSession(id);
+        const session = await getSession(id, selectedShopId);
         if (!session) {
-          setChatSessions(await getAllSessions());
+          setChatSessions(await getAllSessions(selectedShopId));
           showToast("error", "That saved conversation is no longer available.");
           return;
         }
 
         activeChatSessionRef.current = session;
-        setChatSessions(await getAllSessions());
+        setChatSessions(await getAllSessions(selectedShopId));
         setChatSession(session);
         setActiveTab("assistant");
       } catch (error) {
         showToast("error", `Unable to load that conversation: ${errorMessage(error)}`);
       }
     },
-    [showToast],
+    [selectedShopId, showToast],
   );
 
   const removeChatSession = useCallback(
     async (id: string) => {
+      if (!selectedShopId) return;
       try {
-        const session = await getSession(id);
+        const session = await getSession(id, selectedShopId);
         if (!session) {
-          setChatSessions(await getAllSessions());
+          setChatSessions(await getAllSessions(selectedShopId));
           return;
         }
 
@@ -280,8 +334,8 @@ export default function Home() {
           return;
         }
 
-        await deleteSession(id);
-        let sessions = await getAllSessions();
+        await deleteSession(id, selectedShopId);
+        let sessions = await getAllSessions(selectedShopId);
 
         if (activeChatSessionRef.current?.id === id) {
           const nextSession =
@@ -296,46 +350,41 @@ export default function Home() {
         showToast("error", `Unable to delete that conversation: ${errorMessage(error)}`);
       }
     },
-    [showToast],
+    [selectedShopId, showToast],
   );
 
   const resetAuthorization = useCallback(
     (showError = false) => {
-      clearSavedPassword();
+      void fetch("/api/auth/session", { method: "DELETE" });
+      if (isFirebaseClientConfigured()) {
+        void signOut(getFirebaseClientAuth()).catch((error: unknown) =>
+          console.error("Could not sign out from Firebase:", error),
+        );
+      }
+      setAuthUser(null);
+      setShops([]);
+      setSelectedShopId("");
       dismissToast();
       activeChatSessionRef.current = null;
       setChatSessions([]);
       setChatSession(null);
-      setPasswordInput("");
       setAssistantMessageCount(0);
-      setLockError(
-        showError
-          ? "That password was not accepted. Please enter the correct admin password."
-          : "",
-      );
+      setAccessScreenOpen(false);
+      setAuthError(showError ? "Your session expired. Please sign in again." : "");
     },
     [dismissToast],
   );
 
   const requestJson = useCallback(
     async <T,>(path: string, init?: RequestInit): Promise<T> => {
-      const password = window.localStorage.getItem(PASSWORD_STORAGE_KEY);
-      if (!password) {
-        resetAuthorization(true);
-        throw new Error("Admin session is locked.");
-      }
-
-      const headers = new Headers(init?.headers);
-      headers.set("x-admin-password", password);
       const response = await fetch(path, {
         ...init,
-        headers,
         cache: "no-store",
       });
 
       if (response.status === 401) {
         resetAuthorization(true);
-        throw new Error("Admin password was rejected.");
+        throw new Error("Your session expired. Please sign in again.");
       }
 
       let body: unknown;
@@ -361,44 +410,53 @@ export default function Home() {
     [resetAuthorization],
   );
 
+  const shopApiPath = useCallback(
+    (path: string) => {
+      if (!selectedShopId) throw new Error("Select a connected Shopify store.");
+      const separator = path.includes("?") ? "&" : "?";
+      return `${path}${separator}shopId=${encodeURIComponent(selectedShopId)}`;
+    },
+    [selectedShopId],
+  );
+
   const refreshProducts = useCallback(async () => {
     setCatalogLoading(true);
     try {
       const result = await requestJson<ShopifyProduct[]>(
-        "/api/shopify?action=products",
+        shopApiPath("/api/shopify?action=products"),
       );
       setProducts(result);
       return result;
     } finally {
       setCatalogLoading(false);
     }
-  }, [requestJson]);
+  }, [requestJson, shopApiPath]);
 
   const refreshOverview = useCallback(async () => {
     setOverviewLoading(true);
     try {
       const result = await requestJson<ShopifyStoreOverview>(
-        "/api/shopify?action=overview",
+        shopApiPath("/api/shopify?action=overview"),
       );
       setOverview(result);
       return result;
     } finally {
       setOverviewLoading(false);
     }
-  }, [requestJson]);
+  }, [requestJson, shopApiPath]);
 
   const refreshOrders = useCallback(async () => {
     setOrdersLoading(true);
     try {
       const result = await requestJson<ShopifyOrder[]>(
-        "/api/shopify?action=orders",
+        shopApiPath("/api/shopify?action=orders"),
       );
       setOrders(result);
       return result;
     } finally {
       setOrdersLoading(false);
     }
-  }, [requestJson]);
+  }, [requestJson, shopApiPath]);
 
   const refreshShopifyConnection = useCallback(async () => {
     setShopifyConnectionStatus("checking");
@@ -406,14 +464,14 @@ export default function Home() {
       const shop = await requestJson<{
         name: string;
         myshopifyDomain: string;
-      }>("/api/shopify?action=health");
+      }>(shopApiPath("/api/shopify?action=health"));
       setShopDomain(shop.myshopifyDomain);
       setShopifyConnectionStatus("connected");
     } catch (error) {
       setShopifyConnectionStatus("disconnected");
       throw error;
     }
-  }, [requestJson]);
+  }, [requestJson, shopApiPath]);
 
   const refreshAllData = useCallback(async () => {
     setRefreshing(true);
@@ -461,17 +519,112 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [isUnlocked, refreshAllData]);
 
-  const unlock = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!passwordInput.trim()) return;
-    savePassword(passwordInput);
-    setLockError("");
-    setPasswordInput("");
-    dismissToast();
+  const signIn = async () => {
+    setAuthActionBusy(true);
+    setAuthError("");
+    try {
+      if (!isFirebaseClientConfigured()) {
+        throw new Error("Google sign-in is not configured for this deployment.");
+      }
+
+      const auth = getFirebaseClientAuth();
+      const credential = await signInWithPopup(auth, new GoogleAuthProvider());
+      const idToken = await credential.user.getIdToken();
+      const response = await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(
+          typeof body.error === "string"
+            ? body.error
+            : "Could not create a secure session.",
+        );
+      }
+
+      setAuthUser(body.user as AppUser);
+      const shopsResponse = await fetch("/api/stores", { cache: "no-store" });
+      const shopsBody = await shopsResponse.json();
+      if (!shopsResponse.ok) {
+        throw new Error(
+          typeof shopsBody.error === "string"
+            ? shopsBody.error
+            : "Could not load connected stores.",
+        );
+      }
+      const connectedShops = shopsBody.shops as ConnectedShop[];
+      setShops(connectedShops);
+      setSelectedShopId(connectedShops[0]?.id ?? "");
+      setAccessScreenOpen(false);
+    } catch (error) {
+      setAuthError(errorMessage(error));
+    } finally {
+      setAuthActionBusy(false);
+    }
   };
 
-  const lock = () => {
-    resetAuthorization();
+  const connectShop = async (domain: string) => {
+    const normalizedDomain = domain
+      .trim()
+      .replace(/^https?:\/\//i, "")
+      .replace(/\/.*$/, "")
+      .toLowerCase();
+    if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$/.test(normalizedDomain)) {
+      setAuthError("Enter your Shopify store's *.myshopify.com domain.");
+      return;
+    }
+
+    setShopConnectBusy(true);
+    setAuthError("");
+    try {
+      const response = await fetch("/api/shopify/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shop: normalizedDomain }),
+        cache: "no-store",
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(
+          typeof body.error === "string"
+            ? body.error
+            : "Could not prepare Shopify authorization.",
+        );
+      }
+
+      if (typeof body.authorizationUrl !== "string") {
+        throw new Error("The server returned an invalid Shopify authorization URL.");
+      }
+      const authorizationUrl = new URL(body.authorizationUrl);
+      if (
+        authorizationUrl.protocol !== "https:" ||
+        !/^[a-z0-9-]+\.myshopify\.com$/i.test(authorizationUrl.hostname) ||
+        authorizationUrl.pathname !== "/admin/oauth/authorize"
+      ) {
+        throw new Error("The server returned an unsafe Shopify authorization URL.");
+      }
+
+      window.location.assign(authorizationUrl.toString());
+    } catch (error) {
+      setAuthError(errorMessage(error));
+      setShopConnectBusy(false);
+    }
+  };
+
+  const selectShop = (shopId: string) => {
+    setSelectedShopId(shopId);
+    setAccessScreenOpen(false);
+    activeChatSessionRef.current = null;
+    setChatSessions([]);
+    setChatSession(null);
+    setProducts([]);
+    setOrders([]);
+    setOverview(null);
+    setQuantityDrafts({});
+    setShopDomain("");
+    setShopifyConnectionStatus("checking");
     setAssistantMessageCount(0);
   };
 
@@ -495,7 +648,11 @@ export default function Home() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "toggleStatus", id: product.id }),
+          body: JSON.stringify({
+            action: "toggleStatus",
+            id: product.id,
+            shopId: selectedShopId,
+          }),
         },
       );
       setProducts((current) =>
@@ -521,7 +678,11 @@ export default function Home() {
       await requestJson<{ deletedProductId: string }>("/api/shopify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "deleteProduct", id: product.id }),
+        body: JSON.stringify({
+          action: "deleteProduct",
+          id: product.id,
+          shopId: selectedShopId,
+        }),
       });
       setProducts((current) => current.filter((item) => item.id !== product.id));
       showToast("success", `${product.title} deleted.`);
@@ -555,6 +716,7 @@ export default function Home() {
             action: "updateInventory",
             inventoryItemId: variant.inventoryItem.id,
             quantity,
+            shopId: selectedShopId,
           }),
         },
       );
@@ -620,13 +782,18 @@ export default function Home() {
     inventory: formatNumber(productVariantCount),
     orders: formatNumber(orders.length),
   };
-  if (!isUnlocked) {
+  if (authLoading || !authUser || !selectedShop || accessScreenOpen) {
     return (
-      <PasswordLockScreen
-        password={passwordInput}
-        setPassword={setPasswordInput}
-        onUnlock={unlock}
-        error={lockError}
+      <AccessScreen
+        user={authUser}
+        shops={shops}
+        isLoading={authLoading || authActionBusy}
+        isConnecting={shopConnectBusy}
+        error={authError}
+        onSignIn={() => void signIn()}
+        onConnectShop={connectShop}
+        onSelectShop={selectShop}
+        onSignOut={() => resetAuthorization()}
       />
     );
   }
@@ -638,19 +805,27 @@ export default function Home() {
         counts={navCounts}
         connectionStatus={shopifyConnectionStatus}
         storeDomain={shopDomain}
+        shops={shops}
+        selectedShopId={selectedShopId}
         sessions={chatSessions}
         activeSessionId={chatSession?.id ?? null}
         onNavigate={setActiveTab}
         onNewChat={startNewChat}
         onSelectSession={selectChatSession}
         onDeleteSession={removeChatSession}
-        onLock={lock}
+        onSelectShop={selectShop}
+        onConnectShop={() => {
+          setAuthError("");
+          setAccessScreenOpen(true);
+        }}
+        onLock={() => resetAuthorization()}
       >
         {chatSession ? (
           <ChatView
             key={chatSession.id}
             isActive={activeTab === "assistant"}
             sessionId={chatSession.id}
+            shopId={selectedShopId}
             initialMessages={chatSession.messages}
             onMessagesUpdated={handleChatMessagesUpdated}
             prefillPrompt={prefillPrompt}

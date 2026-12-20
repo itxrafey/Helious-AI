@@ -7,6 +7,12 @@ import {
   validateUIMessages,
 } from "ai";
 import { z } from "zod";
+import { getAuthenticatedUser, hasSameOrigin } from "@/lib/auth";
+import {
+  assertShopMembership,
+  ShopAccessError,
+  withAuthorizedShop,
+} from "@/lib/shops";
 import {
   addProductImage,
   createProduct,
@@ -25,14 +31,16 @@ const requestSchema = z.object({
   messages: z.array(z.unknown()),
 });
 
-const shopifyTools = {
+function createShopifyTools(userId: string, shopId: string) {
+  return {
   listProducts: tool({
     description:
       "Search Shopify products. Use this first to find exact product, variant, or inventory item IDs before editing, restocking, or deleting a product by name.",
     inputSchema: z.object({
       query: z.string().optional().describe("Optional Shopify product search filter."),
     }),
-    execute: ({ query }) => listProducts(query),
+    execute: ({ query }) =>
+      withAuthorizedShop(userId, shopId, () => listProducts(query)),
   }),
   listAllProducts: tool({
     description:
@@ -40,7 +48,8 @@ const shopifyTools = {
     inputSchema: z.object({
       query: z.string().optional().describe("Optional Shopify product search filter."),
     }),
-    execute: ({ query }) => listAllProducts(query),
+    execute: ({ query }) =>
+      withAuthorizedShop(userId, shopId, () => listAllProducts(query)),
   }),
   createProduct: tool({
     description:
@@ -61,11 +70,13 @@ const shopifyTools = {
       publishToOnlineStore: z.boolean().optional(),
     }),
     execute: (input) =>
-      createProduct({
-        ...input,
-        publishToOnlineStore:
-          input.status === "ACTIVE" || input.publishToOnlineStore,
-      }),
+      withAuthorizedShop(userId, shopId, () =>
+        createProduct({
+          ...input,
+          publishToOnlineStore:
+            input.status === "ACTIVE" || input.publishToOnlineStore,
+        }),
+      ),
   }),
   updateProduct: tool({
     description:
@@ -87,7 +98,8 @@ const shopifyTools = {
       generateImage: z.boolean().optional(),
       publishToOnlineStore: z.boolean().optional(),
     }),
-    execute: (input) => updateProduct(input),
+    execute: (input) =>
+      withAuthorizedShop(userId, shopId, () => updateProduct(input)),
   }),
   addProductImage: tool({
     description:
@@ -100,33 +112,34 @@ const shopifyTools = {
         .optional()
         .describe("Detailed visual description for the product image."),
     }),
-    execute: async ({ id, imageUrl, visualPrompt }) => {
-      if (imageUrl) {
+    execute: ({ id, imageUrl, visualPrompt }) =>
+      withAuthorizedShop(userId, shopId, async () => {
+        if (imageUrl) {
+          const product = await getProductImageContext(id);
+          if (!product) {
+            throw new Error("Shopify could not find the product for the image.");
+          }
+          return addProductImage({
+            id,
+            imageUrl,
+            altText: product.title,
+          });
+        }
+
         const product = await getProductImageContext(id);
         if (!product) {
           throw new Error("Shopify could not find the product for the image.");
         }
-        return addProductImage({
+
+        return generateAndUploadProductImage(
           id,
-          imageUrl,
-          altText: product.title,
-        });
-      }
-
-      const product = await getProductImageContext(id);
-      if (!product) {
-        throw new Error("Shopify could not find the product for the image.");
-      }
-
-      return generateAndUploadProductImage(
-        id,
-        product.title,
-        visualPrompt ??
-          [product.title, product.description, product.vendor, product.productType]
-            .filter(Boolean)
-            .join(", "),
-      );
-    },
+          product.title,
+          visualPrompt ??
+            [product.title, product.description, product.vendor, product.productType]
+              .filter(Boolean)
+              .join(", "),
+        );
+      }),
   }),
   listOrders: tool({
     description:
@@ -134,13 +147,15 @@ const shopifyTools = {
     inputSchema: z.object({
       limit: z.number().int().min(1).max(250).optional(),
     }),
-    execute: ({ limit }) => listOrders(limit),
+    execute: ({ limit }) =>
+      withAuthorizedShop(userId, shopId, () => listOrders(limit)),
   }),
   getStoreOverview: tool({
     description:
       "Get a store health overview containing the product count, all low-stock variants with inventory of 10 or fewer, and recent order summaries.",
     inputSchema: z.object({}),
-    execute: () => getStoreOverview(),
+    execute: () =>
+      withAuthorizedShop(userId, shopId, () => getStoreOverview()),
   }),
   updateInventory: tool({
     description:
@@ -152,7 +167,8 @@ const shopifyTools = {
         .describe("Exact inventoryItem ID returned by listProducts."),
       quantity: z.number().int(),
     }),
-    execute: (input) => updateInventory(input),
+    execute: (input) =>
+      withAuthorizedShop(userId, shopId, () => updateInventory(input)),
   }),
   deleteProduct: tool({
     description:
@@ -160,9 +176,11 @@ const shopifyTools = {
     inputSchema: z.object({
       id: z.string().min(1).describe("Exact Shopify product GID."),
     }),
-    execute: ({ id }) => deleteProduct(id),
+    execute: ({ id }) =>
+      withAuthorizedShop(userId, shopId, () => deleteProduct(id)),
   }),
-};
+  };
+}
 
 const systemPrompt = `You are an expert Shopify Inventory Manager assistant.
 
@@ -222,17 +240,22 @@ function getChatErrorMessage(error: unknown) {
 }
 
 export async function POST(req: Request) {
+  if (!hasSameOrigin(req)) {
+    return Response.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+
   try {
-    const adminPassword = process.env.ADMIN_CHAT_PASSWORD;
-    if (
-      !adminPassword ||
-      req.headers.get("x-admin-password") !== adminPassword
-    ) {
-      return Response.json(
-        { error: "Unauthorized: Invalid Admin Password" },
-        { status: 401 },
-      );
+    const user = await getAuthenticatedUser(req);
+    if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
+    const shopId = new URL(req.url).searchParams.get("shopId");
+    const parsedShopId = z.string().uuid().safeParse(shopId);
+    if (!parsedShopId.success) {
+      return Response.json({ error: "A valid shopId is required." }, { status: 400 });
     }
+
+    await assertShopMembership(user.uid, parsedShopId.data);
+    const shopifyTools = createShopifyTools(user.uid, parsedShopId.data);
 
     let requestBody: unknown;
     try {
@@ -283,6 +306,9 @@ export async function POST(req: Request) {
       redactToolErrors: false,
     });
   } catch (error) {
+    if (error instanceof ShopAccessError) {
+      return Response.json({ error: error.message }, { status: error.status });
+    }
     console.error("Chat request failed:", getChatErrorDetails(error));
     return Response.json(
       { error: getChatErrorMessage(error) },

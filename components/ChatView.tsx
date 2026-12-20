@@ -32,8 +32,6 @@ import {
   type KeyboardEvent,
 } from "react";
 
-const PASSWORD_STORAGE_KEY = "shopify-inventory-admin-password";
-
 type ToolMutationEvent = {
   label: string;
   failed: boolean;
@@ -42,6 +40,7 @@ type ToolMutationEvent = {
 type ChatViewProps = {
   isActive: boolean;
   sessionId: string;
+  shopId: string;
   initialMessages: UIMessage[];
   onMessagesUpdated: (messages: UIMessage[]) => void;
   prefillPrompt: string;
@@ -472,7 +471,7 @@ function ChatBubble({ message }: { message: UIMessage }) {
       <div className={isUser ? "max-w-[88%] sm:max-w-[80%]" : "min-w-0 flex-1"}>
         {!isUser ? (
           <p className="mb-1.5 text-[11px] font-semibold text-slate-600">
-            ShopifyStore AI
+            Helious AI
           </p>
         ) : null}
         <div
@@ -501,6 +500,7 @@ function ChatBubble({ message }: { message: UIMessage }) {
 export default function ChatView({
   isActive,
   sessionId,
+  shopId,
   initialMessages,
   onMessagesUpdated,
   prefillPrompt,
@@ -530,18 +530,14 @@ export default function ChatView({
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
-        api: "/api/chat",
-        headers: () => ({
-          "x-admin-password":
-            window.localStorage.getItem(PASSWORD_STORAGE_KEY) ?? "",
-        }),
+        api: `/api/chat?shopId=${encodeURIComponent(shopId)}`,
         fetch: async (input, init) => {
           const response = await fetch(input, init);
           if (response.status === 401) onUnauthorized();
           return response;
         },
       }),
-    [onUnauthorized],
+    [onUnauthorized, shopId],
   );
 
   const {
@@ -744,7 +740,7 @@ export default function ChatView({
                         <Sparkles size={14} />
                       </motion.span>
                     </span>
-                    ShopifyStore AI is thinking...
+                    Helious AI is thinking...
                   </div>
                 ) : null}
                 <div ref={messageEndRef} />
@@ -780,7 +776,7 @@ export default function ChatView({
                 onChange={handleDraftChange}
                 onKeyDown={handleComposerKeyDown}
                 placeholder="Ask your inventory assistant..."
-                aria-label="Message ShopifyStore AI"
+                aria-label="Message Helious AI"
                 rows={1}
                 className="max-h-40 min-h-12 w-full resize-none overflow-y-auto bg-transparent px-3 py-3 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400"
               />
@@ -789,7 +785,7 @@ export default function ChatView({
                   <span className="hidden sm:inline">
                     Enter to send · Shift + Enter for a new line
                   </span>
-                  <span className="sm:hidden">ShopifyStore AI</span>
+                  <span className="sm:hidden">Helious AI</span>
                 </span>
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="hidden items-center gap-1 text-[10px] text-slate-400 sm:inline-flex">
