@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getAuthenticatedUser, hasSameOrigin } from "@/lib/auth";
 import { getMongoDatabase } from "@/lib/mongodb";
 import { getShopifyAppConfig } from "@/lib/shopify-app";
+import { isNextPrerenderInterruption } from "@/lib/next-prerender";
 
 const shopDomainPattern =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$/i;
@@ -43,6 +44,7 @@ async function createAuthorizationUrl(userId: string, shopDomain: string) {
 }
 
 function configurationError(error: unknown): Response {
+  if (isNextPrerenderInterruption(error)) throw error;
   console.error("Shopify connection configuration is incomplete:", error);
   return Response.json(
     {
@@ -54,6 +56,7 @@ function configurationError(error: unknown): Response {
 }
 
 function startError(error: unknown): Response {
+  if (isNextPrerenderInterruption(error)) throw error;
   console.error("Could not prepare Shopify authorization:", error);
   return Response.json(
     {

@@ -8,10 +8,12 @@ import {
   sessionCookieHeader,
 } from "@/lib/auth";
 import { getMongoDatabase } from "@/lib/mongodb";
+import { isNextPrerenderInterruption } from "@/lib/next-prerender";
 
 const signInSchema = z.object({ idToken: z.string().min(1) });
 
 function configurationError(error: unknown): Response {
+  if (isNextPrerenderInterruption(error)) throw error;
   console.error("Firebase session configuration failed:", error);
   return Response.json(
     { error: "Authentication is not configured on the server." },

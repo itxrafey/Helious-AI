@@ -48,6 +48,35 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
+async function readApiResponse(
+  response: Response,
+  endpoint: string,
+): Promise<Record<string, unknown>> {
+  const responseText = await response.text();
+  if (!responseText.trim()) {
+    throw new Error(
+      `${endpoint} returned an empty response (HTTP ${response.status}). Check the server logs.`,
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = JSON.parse(responseText);
+  } catch {
+    throw new Error(
+      `${endpoint} returned an invalid response (HTTP ${response.status}). Check the server logs.`,
+    );
+  }
+
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new Error(
+      `${endpoint} returned an unexpected response (HTTP ${response.status}).`,
+    );
+  }
+
+  return body as Record<string, unknown>;
+}
+
 function formatNumber(value: number) {
   return new Intl.NumberFormat().format(value);
 }
@@ -134,7 +163,7 @@ export default function Home() {
     void (async () => {
       try {
         const response = await fetch("/api/auth/session", { cache: "no-store" });
-        const body = await response.json();
+        const body = await readApiResponse(response, "/api/auth/session");
         if (!response.ok) {
           throw new Error(
             typeof body.error === "string"
@@ -149,7 +178,7 @@ export default function Home() {
         if (!user) return;
 
         const shopsResponse = await fetch("/api/stores", { cache: "no-store" });
-        const shopsBody = await shopsResponse.json();
+        const shopsBody = await readApiResponse(shopsResponse, "/api/stores");
         if (!shopsResponse.ok) {
           throw new Error(
             typeof shopsBody.error === "string"
@@ -535,7 +564,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idToken }),
       });
-      const body = await response.json();
+      const body = await readApiResponse(response, "/api/auth/session");
       if (!response.ok) {
         throw new Error(
           typeof body.error === "string"
@@ -546,7 +575,7 @@ export default function Home() {
 
       setAuthUser(body.user as AppUser);
       const shopsResponse = await fetch("/api/stores", { cache: "no-store" });
-      const shopsBody = await shopsResponse.json();
+      const shopsBody = await readApiResponse(shopsResponse, "/api/stores");
       if (!shopsResponse.ok) {
         throw new Error(
           typeof shopsBody.error === "string"
@@ -585,7 +614,7 @@ export default function Home() {
         body: JSON.stringify({ shop: normalizedDomain }),
         cache: "no-store",
       });
-      const body = await response.json();
+      const body = await readApiResponse(response, "/api/shopify/connect");
       if (!response.ok) {
         throw new Error(
           typeof body.error === "string"
