@@ -635,7 +635,13 @@ export default function Home() {
         throw new Error("The server returned an unsafe Shopify authorization URL.");
       }
 
-      window.location.assign(authorizationUrl.toString());
+      const currentWindow = window;
+      const topWindow = currentWindow.top;
+      if (topWindow && topWindow !== currentWindow) {
+        topWindow.location.href = authorizationUrl.toString();
+      } else {
+        currentWindow.location.assign(authorizationUrl.toString());
+      }
     } catch (error) {
       setAuthError(errorMessage(error));
       setShopConnectBusy(false);
