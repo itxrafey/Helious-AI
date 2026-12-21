@@ -108,6 +108,8 @@ Never commit real credentials. Configure equivalent environment variables in you
 3. Configure Shopify webhooks to `POST ${SHOPIFY_APP_URL}/api/shopify/webhooks` for `app/uninstalled`, `customers/data_request`, `customers/redact`, and `shop/redact`. These webhooks must be configured before public distribution and reviewed against Shopify's current compliance requirements.
 4. Set all server and public Firebase environment variables in the deployment platform and redeploy. OAuth requires a publicly reachable HTTPS app URL in production.
 
+The `jwks-rsa` dependency used by Firebase Admin currently loads `jose` through CommonJS, so `package.json` pins its nested `jose` dependency to `4.15.9` for Vercel compatibility. Keep this override until Firebase Admin's dependency chain no longer triggers `ERR_REQUIRE_ESM`.
+
 ## Merchant Shopify connection
 
 The Shopify client ID and secret belong to the Helious AI app owner and must remain server-side. Merchants do not create or paste API keys, passwords, or access tokens into Helious AI. After Google sign-in, a merchant enters their `store-name.myshopify.com` domain, continues to Shopify, reviews the requested permissions, and approves the installation. Shopify returns them to Helious AI, which stores the shop-scoped offline token encrypted on the server. Users with existing store memberships can select a store or connect another.
