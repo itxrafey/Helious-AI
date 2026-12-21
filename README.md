@@ -96,7 +96,7 @@ Create `.env.local` from `.env.example` and supply the values below. Keep `.env.
 | `SHOPIFY_APP_URL` | Canonical app origin, such as `https://your-app.vercel.app` (no path). |
 | `SHOPIFY_CLIENT_ID` | Shopify app client ID. |
 | `SHOPIFY_CLIENT_SECRET` | Shopify app client secret, used for OAuth and webhook verification. Keep it server-side. |
-| `SHOPIFY_SCOPES` | Comma-separated Admin API scopes. Default: `read_products,write_products,read_inventory,write_inventory,read_orders,write_publications`. |
+| `SHOPIFY_SCOPES` | Comma-separated Admin API scopes. Default: `write_products,write_inventory,read_locations,read_orders,write_publications`. `read_orders` covers recent orders; older orders require the separately approved `read_all_orders` scope. |
 | `SHOPIFY_TOKEN_ENCRYPTION_KEY` | Base64-encoded 32-byte key used to encrypt store tokens. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` and back it up securely. Do not rotate without re-encrypting stored tokens. |
 
 Never commit real credentials. Configure equivalent environment variables in your hosting provider before deploying.

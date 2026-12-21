@@ -4,10 +4,9 @@ import "@shopify/shopify-api/adapters/node";
 import { ApiVersion, shopifyApi } from "@shopify/shopify-api";
 
 export const DEFAULT_SHOPIFY_SCOPES = [
-  "read_products",
   "write_products",
-  "read_inventory",
   "write_inventory",
+  "read_locations",
   "read_orders",
   "write_publications",
 ];
