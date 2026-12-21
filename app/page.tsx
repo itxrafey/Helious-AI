@@ -23,6 +23,7 @@ import AccessScreen, {
   type AppUser,
   type ConnectedShop,
 } from "@/components/AccessScreen";
+import ProfileView from "@/components/ProfileView";
 import ToastViewport, {
   type ToastNotification,
 } from "@/components/ToastViewport";
@@ -439,6 +440,16 @@ export default function Home() {
     [resetAuthorization],
   );
 
+  const saveProfile = async (displayName: string): Promise<AppUser> => {
+    const result = await requestJson<{ user: AppUser }>("/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ displayName }),
+    });
+    setAuthUser(result.user);
+    return result.user;
+  };
+
   const shopApiPath = useCallback(
     (path: string) => {
       if (!selectedShopId) throw new Error("Select a connected Shopify store.");
@@ -811,11 +822,12 @@ export default function Home() {
     (total, product) => total + product.variants.nodes.length,
     0,
   );
-  const navCounts: Record<DashboardTab, string> = {
+  const navCounts: Record<DashboardTab, string | null> = {
     assistant: String(assistantMessageCount),
     products: formatNumber(overview?.productCount ?? products.length),
     inventory: formatNumber(productVariantCount),
     orders: formatNumber(orders.length),
+    profile: null,
   };
   if (authLoading || !authUser || !selectedShop || accessScreenOpen) {
     return (
@@ -828,7 +840,6 @@ export default function Home() {
         onSignIn={() => void signIn()}
         onConnectShop={connectShop}
         onSelectShop={selectShop}
-        onSignOut={() => resetAuthorization()}
       />
     );
   }
@@ -853,7 +864,6 @@ export default function Home() {
           setAuthError("");
           setAccessScreenOpen(true);
         }}
-        onLock={() => resetAuthorization()}
       >
         {chatSession ? (
           <ChatView
@@ -876,16 +886,16 @@ export default function Home() {
             Loading saved conversation...
           </div>
         ) : null}
-        {activeTab !== "assistant" ? (
-          <div className="mx-auto w-full max-w-[1500px] px-4 py-5 sm:px-7 sm:py-7 lg:px-9">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={activeTab}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -5 }}
-                transition={{ duration: 0.18 }}
-              >
+        <AnimatePresence mode="wait" initial={false}>
+          {activeTab !== "assistant" ? (
+            <motion.div
+              key={activeTab}
+              className="mx-auto w-full max-w-[1500px] px-4 py-5 sm:px-7 sm:py-7 lg:px-9"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -5 }}
+              transition={{ duration: 0.18 }}
+            >
                 {activeTab === "products" ? (
                   <CatalogView
                     products={products}
@@ -953,11 +963,17 @@ export default function Home() {
                       )
                     }
                   />
+                ) : activeTab === "profile" ? (
+                  <ProfileView
+                    user={authUser}
+                    shops={shops}
+                    onSave={saveProfile}
+                    onSignOut={() => resetAuthorization()}
+                  />
                 ) : null}
-              </motion.div>
-            </AnimatePresence>
-          </div>
-        ) : null}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </AppShell>
       <ToastViewport toast={toast} onDismiss={dismissToast} />
     </>

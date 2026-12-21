@@ -5,7 +5,6 @@ import {
   Bot,
   Boxes,
   Clock3,
-  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -13,6 +12,7 @@ import {
   Plus,
   Trash2,
   TrendingUp,
+  UserRound,
   X,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -23,7 +23,12 @@ import {
 } from "@/lib/chat-history";
 import type { ConnectedShop } from "@/components/AccessScreen";
 
-export type DashboardTab = "assistant" | "products" | "inventory" | "orders";
+export type DashboardTab =
+  | "assistant"
+  | "products"
+  | "inventory"
+  | "orders"
+  | "profile";
 export type ShopifyConnectionStatus =
   | "checking"
   | "connected"
@@ -31,7 +36,7 @@ export type ShopifyConnectionStatus =
 
 type AppShellProps = {
   activeTab: DashboardTab;
-  counts: Record<DashboardTab, string>;
+  counts: Record<DashboardTab, string | null>;
   connectionStatus: ShopifyConnectionStatus;
   storeDomain: string;
   shops: ConnectedShop[];
@@ -44,7 +49,6 @@ type AppShellProps = {
   onDeleteSession: (id: string) => void;
   onSelectShop: (shopId: string) => void;
   onConnectShop: () => void;
-  onLock: () => void;
   children: ReactNode;
 };
 
@@ -64,6 +68,7 @@ const tabEyebrows: Record<DashboardTab, string> = {
   products: "YOUR SHOPIFY CATALOG",
   inventory: "STOCK MANAGEMENT",
   orders: "STORE PERFORMANCE",
+  profile: "ACCOUNT SETTINGS",
 };
 
 function ConnectionStatus({
@@ -178,7 +183,6 @@ function SidebarContent({
   | "selectedShopId"
   | "onSelectShop"
   | "onConnectShop"
-  | "onLock"
 >) {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
@@ -236,15 +240,17 @@ function SidebarContent({
                     className={selected ? "text-emerald-700" : "text-slate-400"}
                   />
                   <span className="min-w-0 flex-1 truncate">{label}</span>
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] tabular-nums ${
-                      selected
-                        ? "bg-white text-emerald-800 ring-1 ring-emerald-100"
-                        : "bg-slate-100 text-slate-500"
-                    }`}
-                  >
-                    {counts[id]}
-                  </span>
+                  {counts[id] !== null ? (
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] tabular-nums ${
+                        selected
+                          ? "bg-white text-emerald-800 ring-1 ring-emerald-100"
+                          : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {counts[id]}
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
@@ -346,7 +352,6 @@ export default function AppShell({
   onDeleteSession,
   onSelectShop,
   onConnectShop,
-  onLock,
   children,
 }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -368,11 +373,6 @@ export default function AppShell({
   const navigate = (tab: DashboardTab) => {
     onNavigate(tab);
     setDrawerOpen(false);
-  };
-
-  const lock = () => {
-    setDrawerOpen(false);
-    onLock();
   };
 
   const startNewChat = () => {
@@ -427,24 +427,25 @@ export default function AppShell({
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            <ConnectionStatus
+              status={connectionStatus}
+              storeDomain={storeDomain}
+              compact
+            />
             <StorePicker
               shops={shops}
               selectedShopId={selectedShopId}
               onSelectShop={onSelectShop}
               onConnectShop={onConnectShop}
             />
-            <ConnectionStatus
-              status={connectionStatus}
-              storeDomain={storeDomain}
-              compact
-            />
             <button
               type="button"
-              onClick={lock}
-              aria-label="Sign out"
-              className="flex size-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-rose-50 hover:text-rose-700"
+              onClick={() => navigate("profile")}
+              aria-label="Open profile"
+              title="Profile"
+              className="flex size-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700"
             >
-              <LogOut size={16} />
+              <UserRound size={17} aria-hidden="true" />
             </button>
           </div>
         </header>
@@ -476,6 +477,11 @@ export default function AppShell({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <ConnectionStatus
+              status={connectionStatus}
+              storeDomain={storeDomain}
+              compact
+            />
             <StorePicker
               shops={shops}
               selectedShopId={selectedShopId}
@@ -484,18 +490,13 @@ export default function AppShell({
             />
             <button
               type="button"
-              onClick={lock}
-              aria-label="Sign out"
-              title="Sign out"
-              className="flex size-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+              onClick={() => onNavigate("profile")}
+              aria-label="Open profile"
+              title="Profile"
+              className="flex size-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
             >
-              <LogOut size={16} aria-hidden="true" />
+              <UserRound size={17} aria-hidden="true" />
             </button>
-            <ConnectionStatus
-              status={connectionStatus}
-              storeDomain={storeDomain}
-              compact
-            />
           </div>
         </header>
 

@@ -31,7 +31,22 @@ export async function GET(request: Request) {
       );
     }
 
-    return Response.json({ user }, { headers: { "Cache-Control": "no-store" } });
+    const account = await (await getMongoDatabase())
+      .collection<{ displayName?: string | null }>("accounts")
+      .findOne(
+        { userId: user.uid },
+        { projection: { displayName: 1 } },
+      );
+    const displayName =
+      typeof account?.displayName === "string" &&
+      account.displayName.trim()
+        ? account.displayName
+        : user.displayName;
+
+    return Response.json(
+      { user: { ...user, displayName } },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     return configurationError(error);
   }
@@ -72,18 +87,30 @@ export async function POST(request: Request) {
       displayName: typeof decoded.name === "string" ? decoded.name : null,
     };
     const now = new Date();
-    await (await getMongoDatabase()).collection("accounts").updateOne(
+    const accounts = (await getMongoDatabase()).collection<{
+      displayName?: string | null;
+    }>("accounts");
+    await accounts.updateOne(
       { userId: user.uid },
       {
-        $set: {
-          email: user.email,
+        $set: { email: user.email, updatedAt: now },
+        $setOnInsert: {
+          userId: user.uid,
           displayName: user.displayName,
-          updatedAt: now,
+          createdAt: now,
         },
-        $setOnInsert: { userId: user.uid, createdAt: now },
       },
       { upsert: true },
     );
+    const account = await accounts.findOne(
+      { userId: user.uid },
+      { projection: { displayName: 1 } },
+    );
+    const displayName =
+      typeof account?.displayName === "string" &&
+      account.displayName.trim()
+        ? account.displayName
+        : user.displayName;
 
     const sessionCookie = await getFirebaseAdminAuth().createSessionCookie(
       parsedBody.data.idToken,
@@ -91,7 +118,7 @@ export async function POST(request: Request) {
     );
 
     return Response.json(
-      { user },
+      { user: { ...user, displayName } },
       {
         headers: {
           "Cache-Control": "no-store",

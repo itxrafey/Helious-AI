@@ -649,8 +649,19 @@ export default function ChatView({
   };
 
   return (
-    <div
-      className={isActive ? "grid h-full min-h-0 grid-cols-1" : "hidden"}
+    <motion.div
+      initial={false}
+      animate={
+        isActive
+          ? { opacity: 1, y: 0, display: "grid" }
+          : {
+              opacity: 0,
+              y: -5,
+              transitionEnd: { display: "none" },
+            }
+      }
+      transition={{ duration: 0.18 }}
+      className="h-full min-h-0 grid-cols-1"
     >
       <section className="flex min-h-0 min-w-0 flex-col">
         <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-7 sm:py-6">
@@ -750,18 +761,18 @@ export default function ChatView({
           </div>
         </div>
 
-        <div className="shrink-0 border-t border-slate-200 bg-white/90 p-3 backdrop-blur-md sm:p-4">
+        <div className="shrink-0 border-t border-slate-200 bg-white/90 p-2 backdrop-blur-md sm:p-3">
           <div className="mx-auto w-full max-w-3xl">
-            <div className="no-scrollbar mb-3 flex items-center gap-2 overflow-x-auto pb-1">
+            <div className="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {quickActions.map(({ label, prompt }) => (
                 <button
                   key={label}
                   type="button"
                   onClick={() => submitPrompt(prompt)}
                   disabled={isBusy}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-[10px] font-medium text-slate-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[11px]"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-[10px] font-medium text-slate-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[11px]"
                 >
-                  <Zap size={12} className="text-emerald-700" />
+                  <Zap size={11} className="text-emerald-700" />
                   {label}
                 </button>
               ))}
@@ -778,9 +789,9 @@ export default function ChatView({
                 placeholder="Ask your inventory assistant..."
                 aria-label="Message Helious AI"
                 rows={1}
-                className="max-h-40 min-h-12 w-full resize-none overflow-y-auto bg-transparent px-3 py-3 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400"
+                className="max-h-40 min-h-10 w-full resize-none overflow-y-auto bg-transparent px-3 py-2 text-sm leading-5 text-slate-800 outline-none placeholder:text-slate-400"
               />
-              <div className="flex items-center justify-between gap-3 px-1 pb-0.5">
+              <div className="flex items-center justify-between gap-3 px-1">
                 <span className="min-w-0 truncate pl-2 text-[10px] text-slate-400">
                   <span className="hidden sm:inline">
                     Enter to send · Shift + Enter for a new line
@@ -819,6 +830,6 @@ export default function ChatView({
         </div>
       </section>
 
-    </div>
+    </motion.div>
   );
 }

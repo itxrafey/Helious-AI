@@ -5,7 +5,6 @@ import {
   AlertCircle,
   ArrowRight,
   LoaderCircle,
-  LogOut,
   Plus,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -30,7 +29,6 @@ type AccessScreenProps = {
   onSignIn: () => void;
   onConnectShop: (domain: string) => void;
   onSelectShop: (shopId: string) => void;
-  onSignOut: () => void;
 };
 
 export default function AccessScreen({
@@ -42,7 +40,6 @@ export default function AccessScreen({
   onSignIn,
   onConnectShop,
   onSelectShop,
-  onSignOut,
 }: AccessScreenProps) {
   const [shopDomain, setShopDomain] = useState("");
 
@@ -202,14 +199,6 @@ export default function AccessScreen({
               </li>
             </ol>
 
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="mt-6 flex w-full items-center justify-center gap-2 text-xs text-[#a6b5aa] transition hover:text-white"
-            >
-              <LogOut size={14} />
-              Sign out
-            </button>
           </>
         )}
 
