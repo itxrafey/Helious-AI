@@ -111,7 +111,15 @@ select {
 }
 
 .ai-message-content .markdown-table-wrapper td {
-  overflow-wrap: normal;
-  word-break: normal;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+}
+
+@media (min-width: 640px) {
+  .ai-message-content .markdown-table-wrapper td {
+    overflow-wrap: normal;
+    word-break: normal;
+    white-space: nowrap;
+  }
 }

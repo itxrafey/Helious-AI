@@ -15,7 +15,14 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import Image from "next/image";
 import {
   formatSessionRelativeTime,
@@ -91,6 +98,7 @@ function ConnectionStatus({
     <div
       role="status"
       aria-live="polite"
+      aria-label={statusLabel}
       title={storeDomain ? `https://${storeDomain}` : "Shopify store"}
       className={`flex min-w-0 items-center gap-2 rounded-xl ${
         compact
@@ -114,7 +122,7 @@ function ConnectionStatus({
       </span>
       <span className="min-w-0">
         <span
-          className={`block truncate text-[11px] font-medium ${
+          className={`hidden truncate text-[11px] font-medium sm:block ${
             status === "connected"
               ? "text-emerald-800"
               : status === "checking"
@@ -146,7 +154,7 @@ function StorePicker({
         aria-label="Selected Shopify store"
         value={selectedShopId}
         onChange={(event) => onSelectShop(event.target.value)}
-        className="h-9 min-w-0 max-w-48 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+        className="h-9 w-28 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 sm:w-48"
       >
         {shops.map((shop) => (
           <option key={shop.id} value={shop.id}>{shop.domain}</option>
@@ -356,8 +364,54 @@ export default function AppShell({
 }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(224);
+  const [sidebarResizing, setSidebarResizing] = useState(false);
+  const edgeSwipeStart = useRef<{ x: number; y: number } | null>(null);
   const activeLabel =
     navigation.find((item) => item.id === activeTab)?.label ?? "Dashboard";
+
+  const resizeSidebar = (width: number) => {
+    if (width < 96) {
+      setSidebarCollapsed(true);
+      return;
+    }
+    setSidebarCollapsed(false);
+    setSidebarWidth(Math.min(320, Math.max(192, width)));
+  };
+
+  const handleSidebarResizeKeyDown = (
+    event: ReactKeyboardEvent<HTMLDivElement>,
+  ) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      resizeSidebar(sidebarWidth - 16);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      resizeSidebar((sidebarCollapsed ? 192 : sidebarWidth) + 16);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      resizeSidebar(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      resizeSidebar(320);
+    }
+  };
+
+  const handleSidebarResizePointerDown = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setSidebarResizing(true);
+  };
+
+  const handleSidebarResizePointerMove = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (sidebarResizing) resizeSidebar(event.clientX);
+  };
+
+  const finishSidebarResize = () => setSidebarResizing(false);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -391,10 +445,14 @@ export default function AppShell({
         id="desktop-dashboard-sidebar"
         initial={false}
         animate={{
-          width: sidebarCollapsed ? 0 : 256,
+          width: sidebarCollapsed ? 0 : sidebarWidth,
           borderRightWidth: sidebarCollapsed ? 0 : 1,
         }}
-        transition={{ duration: 0.22, ease: "easeInOut" }}
+        transition={
+          sidebarResizing
+            ? { duration: 0 }
+            : { duration: 0.22, ease: "easeInOut" }
+        }
         className="hidden h-full shrink-0 overflow-hidden border-r border-slate-200/80 bg-white lg:flex lg:flex-col"
       >
         <SidebarContent
@@ -409,9 +467,31 @@ export default function AppShell({
         />
       </motion.aside>
 
+      <div
+        role="separator"
+        aria-label="Resize dashboard sidebar"
+        aria-controls="desktop-dashboard-sidebar"
+        aria-orientation="vertical"
+        aria-valuemin={0}
+        aria-valuemax={320}
+        aria-valuenow={sidebarCollapsed ? 0 : sidebarWidth}
+        aria-valuetext={
+          sidebarCollapsed ? "Sidebar collapsed" : `${sidebarWidth} pixels`
+        }
+        tabIndex={0}
+        onKeyDown={handleSidebarResizeKeyDown}
+        onPointerDown={handleSidebarResizePointerDown}
+        onPointerMove={handleSidebarResizePointerMove}
+        onPointerUp={finishSidebarResize}
+        onPointerCancel={finishSidebarResize}
+        className="group hidden w-3 shrink-0 cursor-col-resize touch-none items-center justify-center outline-none focus-visible:bg-emerald-50 lg:flex"
+      >
+        <span className="h-10 w-1 rounded-full bg-slate-300 transition-colors group-hover:bg-emerald-500 group-focus-visible:bg-emerald-500" />
+      </div>
+
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-slate-200/80 bg-white px-3 lg:hidden">
-          <div className="flex min-w-0 items-center gap-2">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3 lg:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -426,7 +506,7 @@ export default function AppShell({
               {activeLabel}
             </h1>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex min-w-0 shrink-0 items-center gap-1">
             <ConnectionStatus
               status={connectionStatus}
               storeDomain={storeDomain}
@@ -505,6 +585,29 @@ export default function AppShell({
         </main>
       </div>
 
+      <div
+        aria-hidden="true"
+        className="fixed inset-y-0 left-0 z-40 w-3 touch-none lg:hidden"
+        onPointerDown={(event) => {
+          edgeSwipeStart.current = { x: event.clientX, y: event.clientY };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerUp={(event) => {
+          const start = edgeSwipeStart.current;
+          edgeSwipeStart.current = null;
+          if (
+            start &&
+            event.clientX - start.x > 48 &&
+            Math.abs(event.clientY - start.y) < 80
+          ) {
+            setDrawerOpen(true);
+          }
+        }}
+        onPointerCancel={() => {
+          edgeSwipeStart.current = null;
+        }}
+      />
+
       <AnimatePresence>
         {drawerOpen ? (
           <motion.div
@@ -528,10 +631,20 @@ export default function AppShell({
               role="dialog"
               aria-modal="true"
               aria-label="Dashboard navigation"
-              className="absolute inset-y-0 left-0 flex h-full w-[min(86vw,300px)] flex-col overflow-hidden shadow-2xl"
+              className="absolute inset-y-0 left-0 flex h-full w-[min(76vw,264px)] touch-pan-y flex-col overflow-hidden shadow-2xl"
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
+              drag="x"
+              dragDirectionLock
+              dragConstraints={{ left: -280, right: 0 }}
+              dragElastic={0.08}
+              dragMomentum={false}
+              onDragEnd={(_, info) => {
+                if (info.offset.x < -64 || info.velocity.x < -500) {
+                  setDrawerOpen(false);
+                }
+              }}
               transition={{ type: "spring", stiffness: 360, damping: 36 }}
             >
               <SidebarContent

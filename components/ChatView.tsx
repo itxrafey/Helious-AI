@@ -265,13 +265,13 @@ function MarkdownContent({ text }: { text: string }) {
           key={`table-${index}`}
           className="markdown-table-wrapper custom-scrollbar my-3 overflow-x-auto rounded-xl border border-slate-200"
         >
-          <table className="w-full min-w-[600px] border-collapse text-left text-xs sm:text-sm">
+          <table className="w-full border-collapse text-left text-xs sm:min-w-[600px] sm:text-sm">
             <thead className="bg-slate-50">
               <tr>
                 {headers.map((header, cellIndex) => (
                   <th
                     key={cellIndex}
-                    className="whitespace-nowrap border-b border-slate-200 px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:px-4"
+                    className="border-b border-slate-200 px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:px-4 sm:whitespace-nowrap"
                   >
                     <InlineMarkdown text={header} />
                   </th>
@@ -284,7 +284,7 @@ function MarkdownContent({ text }: { text: string }) {
                   {headers.map((_, cellIndex) => (
                     <td
                       key={cellIndex}
-                      className="whitespace-nowrap px-3 py-2.5 text-slate-700 sm:px-4"
+                      className="px-3 py-2.5 text-slate-700 sm:px-4"
                     >
                       <InlineMarkdown text={row[cellIndex] ?? ""} />
                     </td>
@@ -661,11 +661,11 @@ export default function ChatView({
             }
       }
       transition={{ duration: 0.18 }}
-      className="h-full min-h-0 grid-cols-1"
+      className="h-full min-h-0 min-w-0 grid-cols-1"
     >
       <section className="flex min-h-0 min-w-0 flex-col">
         <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-7 sm:py-6">
-          <div className="mx-auto w-full max-w-3xl">
+          <div className="mx-auto w-full min-w-0 max-w-3xl">
             {error ? (
               <div
                 role="alert"
@@ -762,8 +762,8 @@ export default function ChatView({
         </div>
 
         <div className="shrink-0 border-t border-slate-200 bg-white/90 p-2 backdrop-blur-md sm:p-3">
-          <div className="mx-auto w-full max-w-3xl">
-            <div className="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="mx-auto w-full min-w-0 max-w-3xl">
+            <div className="mb-2 flex flex-wrap items-center gap-1.5 pb-0.5">
               {quickActions.map(({ label, prompt }) => (
                 <button
                   key={label}
