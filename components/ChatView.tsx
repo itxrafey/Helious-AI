@@ -668,8 +668,8 @@ export default function ChatView({
       transition={{ duration: 0.18 }}
       className="h-full min-h-0 min-w-0 grid-cols-1"
     >
-      <section className="flex min-h-0 min-w-0 flex-col">
-        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-7 sm:py-6">
+      <section className="relative flex min-h-0 min-w-0 flex-col">
+        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-36 pt-3 sm:px-7 sm:pb-44 sm:pt-5">
           <div className="mx-auto w-full min-w-0 max-w-3xl">
             {error ? (
               <div
@@ -766,25 +766,25 @@ export default function ChatView({
           </div>
         </div>
 
-        <div className="relative z-10 shrink-0 bg-gradient-to-t from-[#f4f7f2] via-[#f4f7f2]/90 to-transparent px-3 pb-3 pt-6 sm:px-4 sm:pb-5">
-          <div className="mx-auto w-full min-w-0 max-w-3xl">
-            <div className="mb-2 flex flex-wrap items-center gap-1.5 pb-0.5">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#f4f7f2] via-[#f4f7f2]/85 to-transparent px-3 pb-2.5 pt-4 sm:px-4 sm:pb-4 sm:pt-6">
+          <div className="pointer-events-auto mx-auto w-full min-w-0 max-w-3xl">
+            <div className="no-scrollbar -mx-3 mb-1.5 flex flex-nowrap sm:mb-2 items-center gap-1.5 overflow-x-auto px-3 py-0.5 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
               {quickActions.map(({ label, prompt }) => (
                 <button
                   key={label}
                   type="button"
                   onClick={() => submitPrompt(prompt)}
                   disabled={isBusy}
-                  className="inline-flex h-8 min-w-fit flex-1 items-center justify-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-3 text-[10px] font-medium text-slate-600 shadow-sm shadow-slate-900/5 backdrop-blur transition hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[11px]"
+                  className="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap sm:h-8 rounded-full border border-slate-200/80 bg-white/90 px-3 text-[11px] font-medium text-slate-600 shadow-sm shadow-slate-900/5 backdrop-blur transition hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 md:min-w-fit md:flex-1"
                 >
-                  <Zap size={11} className="text-emerald-700" />
+                  <Zap size={11} className="shrink-0 text-emerald-700" />
                   {label}
                 </button>
               ))}
             </div>
             <form
               onSubmit={submitChat}
-              className="rounded-3xl border border-slate-200/80 bg-white/95 p-2.5 shadow-[0_12px_40px_-8px_rgba(36,53,42,0.22),0_2px_8px_rgba(36,53,42,0.06)] ring-1 ring-white backdrop-blur-xl transition focus-within:border-emerald-300 focus-within:shadow-[0_16px_48px_-8px_rgba(4,120,87,0.28),0_2px_8px_rgba(36,53,42,0.06)] focus-within:ring-4 focus-within:ring-emerald-50"
+              className="rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 sm:rounded-3xl sm:p-2.5 shadow-[0_12px_40px_-8px_rgba(36,53,42,0.22),0_2px_8px_rgba(36,53,42,0.06)] ring-1 ring-white backdrop-blur-xl transition focus-within:border-emerald-300 focus-within:shadow-[0_16px_48px_-8px_rgba(4,120,87,0.28),0_2px_8px_rgba(36,53,42,0.06)] focus-within:ring-4 focus-within:ring-emerald-50"
             >
               <textarea
                 ref={composerRef}
@@ -794,7 +794,7 @@ export default function ChatView({
                 placeholder="Ask your inventory assistant..."
                 aria-label="Message Helious AI"
                 rows={1}
-                className="composer-input max-h-40 min-h-10 w-full resize-none overflow-y-auto bg-transparent px-3 py-2 text-sm leading-5 text-slate-800 outline-none placeholder:text-slate-400"
+                className="composer-input max-h-36 min-h-8 w-full resize-none overflow-y-auto bg-transparent px-2.5 py-1.5 text-sm sm:max-h-40 sm:min-h-10 sm:px-3 sm:py-2 leading-5 text-slate-800 outline-none placeholder:text-slate-400"
               />
               <div className="flex items-center justify-between gap-3 px-1">
                 <span className="min-w-0 truncate pl-2 text-[10px] text-slate-400">
@@ -813,7 +813,7 @@ export default function ChatView({
                       type="button"
                       onClick={stop}
                       aria-label="Stop response"
-                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                      className="inline-flex h-8 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 sm:h-10 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
                     >
                       <span className="size-2.5 rounded-[3px] bg-current" />
                       Stop
@@ -823,7 +823,7 @@ export default function ChatView({
                       type="submit"
                       disabled={!draft.trim()}
                       aria-label="Send message"
-                      className="flex size-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-700 text-white shadow-md shadow-emerald-700/30 transition hover:from-emerald-700 hover:to-emerald-800 hover:shadow-lg disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                      className="flex size-8 items-center justify-center rounded-xl bg-gradient-to-br sm:size-10 sm:rounded-2xl from-emerald-600 to-emerald-700 text-white shadow-md shadow-emerald-700/30 transition hover:from-emerald-700 hover:to-emerald-800 hover:shadow-lg disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                     >
                       <Send size={15} />
                     </button>
