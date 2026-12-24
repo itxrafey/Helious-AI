@@ -270,13 +270,13 @@ function MarkdownContent({ text }: { text: string }) {
           key={`table-${index}`}
           className="markdown-table-wrapper custom-scrollbar my-3 overflow-x-auto rounded-xl border border-slate-200"
         >
-          <table className="w-full border-collapse text-left text-xs sm:min-w-[600px] sm:text-sm">
+          <table className="w-full min-w-max border-collapse text-left text-xs sm:text-sm">
             <thead className="bg-slate-50">
               <tr>
                 {headers.map((header, cellIndex) => (
                   <th
                     key={cellIndex}
-                    className="border-b border-slate-200 px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:px-4 sm:whitespace-nowrap"
+                    className="whitespace-nowrap border-b border-slate-200 px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:px-4"
                   >
                     <InlineMarkdown text={header} />
                   </th>
@@ -289,7 +289,7 @@ function MarkdownContent({ text }: { text: string }) {
                   {headers.map((_, cellIndex) => (
                     <td
                       key={cellIndex}
-                      className="px-3 py-2.5 text-slate-700 sm:px-4"
+                      className="whitespace-nowrap px-3 py-2.5 text-slate-700 sm:px-4"
                     >
                       <InlineMarkdown text={row[cellIndex] ?? ""} />
                     </td>

@@ -73,7 +73,7 @@ select {
   overflow-wrap: anywhere;
 }
 
-.ai-message-content :where(p, li, th, td) {
+.ai-message-content :where(p, li) {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -110,18 +110,10 @@ select {
   overscroll-behavior-x: contain;
 }
 
-.ai-message-content .markdown-table-wrapper td {
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  white-space: normal;
-}
-
-@media (min-width: 640px) {
-  .ai-message-content .markdown-table-wrapper td {
-    overflow-wrap: normal;
-    word-break: normal;
-    white-space: nowrap;
-  }
+.ai-message-content .markdown-table-wrapper :where(th, td, code) {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
 }
 
 .composer-input,
