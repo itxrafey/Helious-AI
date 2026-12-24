@@ -546,7 +546,7 @@ export default function ChatView({
       const delta = prevHeight - height;
       prevHeight = height;
 
-      if (Math.abs(delta) <= 60) return;
+      if (Math.abs(delta) <= 80) return;
 
       controls?.stop();
       const startOffset =
@@ -629,10 +629,10 @@ export default function ChatView({
   useEffect(() => {
     if (!isActive) return;
     messageEndRef.current?.scrollIntoView({
-      behavior: "smooth",
+      behavior: isBusy ? "auto" : "smooth",
       block: "end",
     });
-  }, [isActive, messages, status]);
+  }, [isActive, isBusy, messages, status]);
 
   useEffect(() => {
     const events: ToolMutationEvent[] = [];
@@ -716,7 +716,7 @@ export default function ChatView({
       transition={{ duration: 0.18 }}
       className="h-full min-h-0 min-w-0 grid-cols-1"
     >
-      <section ref={sectionRef} className="relative flex min-h-0 min-w-0 flex-col">
+      <section ref={sectionRef} className="relative flex min-h-0 min-w-0 flex-col overflow-hidden">
         <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-36 pt-3 sm:px-7 sm:pb-44 sm:pt-5">
           <div className="mx-auto w-full min-w-0 max-w-3xl">
             {error ? (
@@ -814,7 +814,7 @@ export default function ChatView({
           </div>
         </div>
 
-        <motion.div style={{ y: composerY }} className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#f4f7f2] via-[#f4f7f2]/85 to-transparent px-3 pb-2.5 pt-4 will-change-transform sm:px-4 sm:pb-4 sm:pt-6">
+        <motion.div style={{ y: composerY }} className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#f4f7f2] via-[#f4f7f2]/90 to-transparent px-3 pb-2.5 pt-4 sm:px-4 sm:pb-4 sm:pt-6">
           <div className="pointer-events-auto mx-auto w-full min-w-0 max-w-3xl">
             <div className="no-scrollbar -mx-3 mb-1.5 flex flex-nowrap sm:mb-2 items-center gap-1.5 overflow-x-auto px-3 py-0.5 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
               {quickActions.map(({ label, prompt }) => (
@@ -823,7 +823,7 @@ export default function ChatView({
                   type="button"
                   onClick={() => submitPrompt(prompt)}
                   disabled={isBusy}
-                  className="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap sm:h-8 rounded-full border border-slate-200/80 bg-white/90 px-3 text-[11px] font-medium text-slate-600 shadow-sm shadow-slate-900/5 backdrop-blur transition hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 md:min-w-fit md:flex-1"
+                  className="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap sm:h-8 rounded-full border border-slate-200/80 bg-white px-3 text-[11px] font-medium text-slate-600 shadow-sm shadow-slate-900/5 transition hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 md:min-w-fit md:flex-1"
                 >
                   <Zap size={11} className="shrink-0 text-emerald-700" />
                   {label}
@@ -832,7 +832,7 @@ export default function ChatView({
             </div>
             <form
               onSubmit={submitChat}
-              className="rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 sm:rounded-3xl sm:p-2.5 shadow-[0_12px_40px_-8px_rgba(36,53,42,0.22),0_2px_8px_rgba(36,53,42,0.06)] ring-1 ring-white backdrop-blur-xl transition focus-within:border-emerald-300 focus-within:shadow-[0_16px_48px_-8px_rgba(4,120,87,0.28),0_2px_8px_rgba(36,53,42,0.06)] focus-within:ring-4 focus-within:ring-emerald-50"
+              className="rounded-2xl border border-slate-200/80 bg-white p-1.5 sm:rounded-3xl sm:p-2.5 shadow-[0_10px_30px_-8px_rgba(36,53,42,0.18),0_2px_6px_rgba(36,53,42,0.05)] ring-1 ring-white transition focus-within:border-emerald-300 focus-within:shadow-[0_16px_48px_-8px_rgba(4,120,87,0.28),0_2px_8px_rgba(36,53,42,0.06)] focus-within:ring-4 focus-within:ring-emerald-50"
             >
               <textarea
                 ref={composerRef}

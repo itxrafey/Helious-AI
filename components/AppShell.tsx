@@ -705,13 +705,12 @@ export default function AppShell({
                   setDrawerOpen(false);
                 } else {
                   animate(drawerX, 0, {
-                    type: "spring",
-                    stiffness: 420,
-                    damping: 38,
+                    duration: 0.22,
+                    ease: [0.22, 1, 0.36, 1],
                   });
                 }
               }}
-              transition={{ type: "spring", stiffness: 360, damping: 36 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             >
               <SidebarContent
                 activeTab={activeTab}
