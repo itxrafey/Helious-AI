@@ -519,65 +519,52 @@ export default function ChatView({
   const [draft, setDraft] = useState("");
   const messageEndRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const composerY = useMotionValue(0);
 
   useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) return;
+    const section = sectionRef.current;
+    if (!section || typeof ResizeObserver === "undefined") return;
 
-    let prevInnerHeight = window.innerHeight;
-    let prevInnerWidth = window.innerWidth;
+    let prevHeight = section.getBoundingClientRect().height;
+    let prevWidth = section.getBoundingClientRect().width;
     let controls: ReturnType<typeof animate> | null = null;
 
-    const handleViewportChange = () => {
-      if (window.innerWidth !== prevInnerWidth) {
-        prevInnerWidth = window.innerWidth;
-        prevInnerHeight = window.innerHeight;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+
+      const { width, height } = entry.contentRect;
+      if (Math.abs(width - prevWidth) > 2 || window.innerWidth >= 1024) {
+        prevWidth = width;
+        prevHeight = height;
         controls?.stop();
         composerY.set(0);
         return;
       }
 
-      if (window.innerWidth >= 1024) {
-        prevInnerHeight = window.innerHeight;
-        if (composerY.get() !== 0) {
-          controls?.stop();
-          composerY.set(0);
-        }
-        return;
-      }
+      const delta = prevHeight - height;
+      prevHeight = height;
 
-      const keyboardInset = Math.max(
-        0,
-        Math.round(window.innerHeight - (viewport.height + viewport.offsetTop)),
-      );
-      const layoutDelta = prevInnerHeight - window.innerHeight;
-      prevInnerHeight = window.innerHeight;
+      if (Math.abs(delta) <= 60) return;
 
-      if (Math.abs(layoutDelta) > 40) {
-        composerY.set(composerY.get() + layoutDelta);
-      }
+      controls?.stop();
+      const startOffset =
+        delta > 0
+          ? Math.min(delta, 48)
+          : -Math.min(Math.abs(delta), 96);
 
-      const targetY = -keyboardInset;
-      if (composerY.get() !== targetY) {
-        controls?.stop();
-        controls = animate(composerY, targetY, {
-          type: "spring",
-          stiffness: 340,
-          damping: 34,
-          mass: 0.85,
-        });
-      }
-    };
+      composerY.set(startOffset);
+      controls = animate(composerY, 0, {
+        duration: 0.28,
+        ease: [0.22, 1, 0.36, 1],
+      });
+    });
 
-    viewport.addEventListener("resize", handleViewportChange);
-    viewport.addEventListener("scroll", handleViewportChange);
-    window.addEventListener("resize", handleViewportChange);
+    observer.observe(section);
     return () => {
       controls?.stop();
-      viewport.removeEventListener("resize", handleViewportChange);
-      viewport.removeEventListener("scroll", handleViewportChange);
-      window.removeEventListener("resize", handleViewportChange);
+      observer.disconnect();
     };
   }, [composerY]);
   const [processedMutationKeys] = useState(() => {
@@ -729,7 +716,7 @@ export default function ChatView({
       transition={{ duration: 0.18 }}
       className="h-full min-h-0 min-w-0 grid-cols-1"
     >
-      <section className="relative flex min-h-0 min-w-0 flex-col">
+      <section ref={sectionRef} className="relative flex min-h-0 min-w-0 flex-col">
         <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-36 pt-3 sm:px-7 sm:pb-44 sm:pt-5">
           <div className="mx-auto w-full min-w-0 max-w-3xl">
             {error ? (
