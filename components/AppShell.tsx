@@ -1,6 +1,12 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useMotionValue,
+  useTransform,
+} from "framer-motion";
 import {
   Bot,
   Boxes,
@@ -365,13 +371,25 @@ export default function AppShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(224);
-  const [sidebarResizing, setSidebarResizing] = useState(false);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const sidebarResizing = dragWidth !== null;
+  const effectiveSidebarWidth =
+    dragWidth !== null ? dragWidth : sidebarCollapsed ? 0 : sidebarWidth;
+  const drawerX = useMotionValue(0);
+  const drawerBackdropOpacity = useTransform(drawerX, [-280, 0], [0, 1]);
   const edgeSwipeStart = useRef<{ x: number; y: number } | null>(null);
+  const lastTabRef = useRef<DashboardTab>("assistant");
   const activeLabel =
     navigation.find((item) => item.id === activeTab)?.label ?? "Dashboard";
 
+  useEffect(() => {
+    if (activeTab !== "profile") {
+      lastTabRef.current = activeTab;
+    }
+  }, [activeTab]);
+
   const resizeSidebar = (width: number) => {
-    if (width < 96) {
+    if (width < 130) {
       setSidebarCollapsed(true);
       return;
     }
@@ -384,7 +402,7 @@ export default function AppShell({
   ) => {
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      resizeSidebar(sidebarWidth - 16);
+      resizeSidebar(sidebarCollapsed ? 0 : sidebarWidth - 16);
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
       resizeSidebar((sidebarCollapsed ? 192 : sidebarWidth) + 16);
@@ -402,16 +420,29 @@ export default function AppShell({
   ) => {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    setSidebarResizing(true);
+    setDragWidth(sidebarCollapsed ? 0 : sidebarWidth);
   };
 
   const handleSidebarResizePointerMove = (
     event: ReactPointerEvent<HTMLDivElement>,
   ) => {
-    if (sidebarResizing) resizeSidebar(event.clientX);
+    if (dragWidth === null) return;
+    setDragWidth(Math.min(320, Math.max(0, event.clientX)));
   };
 
-  const finishSidebarResize = () => setSidebarResizing(false);
+  const finishSidebarResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragWidth === null) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (dragWidth < 130) {
+      setSidebarCollapsed(true);
+    } else {
+      setSidebarCollapsed(false);
+      setSidebarWidth(Math.min(320, Math.max(192, dragWidth)));
+    }
+    setDragWidth(null);
+  };
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -429,6 +460,11 @@ export default function AppShell({
     setDrawerOpen(false);
   };
 
+  const toggleProfile = () => {
+    setDrawerOpen(false);
+    onNavigate(activeTab === "profile" ? lastTabRef.current : "profile");
+  };
+
   const startNewChat = () => {
     setDrawerOpen(false);
     onNewChat();
@@ -440,31 +476,46 @@ export default function AppShell({
   };
 
   return (
-    <div className="flex h-[100dvh] w-full overflow-hidden bg-[#F8F9FA] text-slate-900">
+    <div
+      className={`flex h-[100dvh] w-full overflow-hidden bg-[#F8F9FA] text-slate-900 ${
+        sidebarResizing ? "select-none" : ""
+      }`}
+    >
       <motion.aside
         id="desktop-dashboard-sidebar"
         initial={false}
         animate={{
-          width: sidebarCollapsed ? 0 : sidebarWidth,
-          borderRightWidth: sidebarCollapsed ? 0 : 1,
+          width: effectiveSidebarWidth,
+          borderRightWidth: effectiveSidebarWidth > 0 ? 1 : 0,
         }}
         transition={
           sidebarResizing
             ? { duration: 0 }
-            : { duration: 0.22, ease: "easeInOut" }
+            : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
         }
         className="hidden h-full shrink-0 overflow-hidden border-r border-slate-200/80 bg-white lg:flex lg:flex-col"
       >
-        <SidebarContent
-          activeTab={activeTab}
-          counts={counts}
-          sessions={sessions}
-          activeSessionId={activeSessionId}
-          onNavigate={navigate}
-          onNewChat={startNewChat}
-          onSelectSession={selectSession}
-          onDeleteSession={onDeleteSession}
-        />
+        <div
+          className="h-full shrink-0 transition-opacity duration-150"
+          style={{
+            width: Math.max(sidebarWidth, effectiveSidebarWidth),
+            opacity:
+              effectiveSidebarWidth >= 160
+                ? 1
+                : Math.max(0, effectiveSidebarWidth / 160),
+          }}
+        >
+          <SidebarContent
+            activeTab={activeTab}
+            counts={counts}
+            sessions={sessions}
+            activeSessionId={activeSessionId}
+            onNavigate={navigate}
+            onNewChat={startNewChat}
+            onSelectSession={selectSession}
+            onDeleteSession={onDeleteSession}
+          />
+        </div>
       </motion.aside>
 
       <div
@@ -520,10 +571,15 @@ export default function AppShell({
             />
             <button
               type="button"
-              onClick={() => navigate("profile")}
-              aria-label="Open profile"
-              title="Profile"
-              className="flex size-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700"
+              onClick={toggleProfile}
+              aria-label={activeTab === "profile" ? "Close profile" : "Open profile"}
+              aria-pressed={activeTab === "profile"}
+              title={activeTab === "profile" ? "Close profile" : "Profile"}
+              className={`flex size-9 items-center justify-center rounded-lg transition ${
+                activeTab === "profile"
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
+              }`}
             >
               <UserRound size={17} aria-hidden="true" />
             </button>
@@ -570,10 +626,15 @@ export default function AppShell({
             />
             <button
               type="button"
-              onClick={() => onNavigate("profile")}
-              aria-label="Open profile"
-              title="Profile"
-              className="flex size-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              onClick={toggleProfile}
+              aria-label={activeTab === "profile" ? "Close profile" : "Open profile"}
+              aria-pressed={activeTab === "profile"}
+              title={activeTab === "profile" ? "Close profile" : "Profile"}
+              className={`flex size-9 items-center justify-center rounded-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                activeTab === "profile"
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
+              }`}
             >
               <UserRound size={17} aria-hidden="true" />
             </button>
@@ -612,37 +673,42 @@ export default function AppShell({
         {drawerOpen ? (
           <motion.div
             className="fixed inset-0 z-50 lg:hidden"
-            initial={{ opacity: 1 }}
+            initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
           >
             <motion.button
               type="button"
               aria-label="Close dashboard menu"
               onClick={() => setDrawerOpen(false)}
+              style={{ opacity: drawerBackdropOpacity }}
               className="absolute inset-0 h-full w-full cursor-default bg-slate-950/35"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
             />
             <motion.aside
               id="mobile-dashboard-drawer"
               role="dialog"
               aria-modal="true"
               aria-label="Dashboard navigation"
+              style={{ x: drawerX }}
               className="absolute inset-y-0 left-0 flex h-full w-[min(76vw,264px)] touch-pan-y flex-col overflow-hidden shadow-2xl"
-              initial={{ x: "-100%" }}
+              initial={{ x: -280 }}
               animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
+              exit={{ x: -280 }}
               drag="x"
               dragDirectionLock
               dragConstraints={{ left: -280, right: 0 }}
-              dragElastic={0.08}
+              dragElastic={{ left: 0.05, right: 0 }}
               dragMomentum={false}
               onDragEnd={(_, info) => {
-                if (info.offset.x < -64 || info.velocity.x < -500) {
+                if (info.offset.x < -56 || info.velocity.x < -300) {
                   setDrawerOpen(false);
+                } else {
+                  animate(drawerX, 0, {
+                    type: "spring",
+                    stiffness: 420,
+                    damping: 38,
+                  });
                 }
               }}
               transition={{ type: "spring", stiffness: 360, damping: 36 }}

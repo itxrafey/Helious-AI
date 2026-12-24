@@ -7,7 +7,7 @@ import {
   type UIMessage,
 } from "ai";
 import { useChat } from "@ai-sdk/react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, animate, motion, useMotionValue } from "framer-motion";
 import {
   Activity,
   Bot,
@@ -519,6 +519,67 @@ export default function ChatView({
   const [draft, setDraft] = useState("");
   const messageEndRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerY = useMotionValue(0);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    let prevInnerHeight = window.innerHeight;
+    let prevInnerWidth = window.innerWidth;
+    let controls: ReturnType<typeof animate> | null = null;
+
+    const handleViewportChange = () => {
+      if (window.innerWidth !== prevInnerWidth) {
+        prevInnerWidth = window.innerWidth;
+        prevInnerHeight = window.innerHeight;
+        controls?.stop();
+        composerY.set(0);
+        return;
+      }
+
+      if (window.innerWidth >= 1024) {
+        prevInnerHeight = window.innerHeight;
+        if (composerY.get() !== 0) {
+          controls?.stop();
+          composerY.set(0);
+        }
+        return;
+      }
+
+      const keyboardInset = Math.max(
+        0,
+        Math.round(window.innerHeight - (viewport.height + viewport.offsetTop)),
+      );
+      const layoutDelta = prevInnerHeight - window.innerHeight;
+      prevInnerHeight = window.innerHeight;
+
+      if (Math.abs(layoutDelta) > 40) {
+        composerY.set(composerY.get() + layoutDelta);
+      }
+
+      const targetY = -keyboardInset;
+      if (composerY.get() !== targetY) {
+        controls?.stop();
+        controls = animate(composerY, targetY, {
+          type: "spring",
+          stiffness: 340,
+          damping: 34,
+          mass: 0.85,
+        });
+      }
+    };
+
+    viewport.addEventListener("resize", handleViewportChange);
+    viewport.addEventListener("scroll", handleViewportChange);
+    window.addEventListener("resize", handleViewportChange);
+    return () => {
+      controls?.stop();
+      viewport.removeEventListener("resize", handleViewportChange);
+      viewport.removeEventListener("scroll", handleViewportChange);
+      window.removeEventListener("resize", handleViewportChange);
+    };
+  }, [composerY]);
   const [processedMutationKeys] = useState(() => {
     const keys = new Set<string>();
     for (const message of initialMessages) {
@@ -766,7 +827,7 @@ export default function ChatView({
           </div>
         </div>
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#f4f7f2] via-[#f4f7f2]/85 to-transparent px-3 pb-2.5 pt-4 sm:px-4 sm:pb-4 sm:pt-6">
+        <motion.div style={{ y: composerY }} className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#f4f7f2] via-[#f4f7f2]/85 to-transparent px-3 pb-2.5 pt-4 will-change-transform sm:px-4 sm:pb-4 sm:pt-6">
           <div className="pointer-events-auto mx-auto w-full min-w-0 max-w-3xl">
             <div className="no-scrollbar -mx-3 mb-1.5 flex flex-nowrap sm:mb-2 items-center gap-1.5 overflow-x-auto px-3 py-0.5 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
               {quickActions.map(({ label, prompt }) => (
@@ -832,7 +893,7 @@ export default function ChatView({
               </div>
             </form>
           </div>
-        </div>
+        </motion.div>
       </section>
 
     </motion.div>
