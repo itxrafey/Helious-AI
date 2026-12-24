@@ -123,3 +123,10 @@ select {
     white-space: nowrap;
   }
 }
+
+.composer-input,
+.composer-input:focus,
+.composer-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}

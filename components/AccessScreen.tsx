@@ -49,10 +49,10 @@ export default function AccessScreen({
   };
 
   return (
-    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[#101b15] px-5 py-10 text-white">
-      <div className="pointer-events-none absolute -left-40 -top-36 size-[520px] rounded-full bg-[#1e5636]/30 blur-[110px]" />
-      <div className="pointer-events-none absolute -bottom-48 -right-32 size-[520px] rounded-full bg-[#97bd61]/10 blur-[120px]" />
-      <section className="relative w-full max-w-[460px] rounded-[28px] border border-white/10 bg-white/[0.06] p-7 shadow-[0_30px_90px_rgba(0,0,0,0.3)] backdrop-blur-xl sm:p-9">
+    <main className="relative flex h-dvh overflow-y-auto bg-[#f4f7f2] px-5 py-10 text-slate-900">
+      <div className="pointer-events-none absolute -left-40 -top-36 size-[520px] rounded-full bg-emerald-200/40 blur-[110px]" />
+      <div className="pointer-events-none absolute -bottom-48 -right-32 size-[520px] rounded-full bg-[#eff8e0] blur-[120px]" />
+      <section className="relative m-auto w-full max-w-[460px] rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
         <div className="mb-7 flex justify-center">
           <Image
             src="/helious-ai-logo.png"
@@ -60,30 +60,30 @@ export default function AccessScreen({
             width={144}
             height={144}
             priority
-            className="size-36 rounded-2xl bg-white p-1 object-contain shadow-lg shadow-black/20"
+            className="size-28 rounded-2xl bg-[#eff8e0] p-1 object-contain"
           />
         </div>
 
         {isLoading ? (
-          <div className="flex items-center justify-center gap-3 py-12 text-sm text-[#c5d0c8]">
+          <div className="flex items-center justify-center gap-3 py-12 text-sm text-slate-500">
             <LoaderCircle size={18} className="animate-spin" />
             Loading your workspace...
           </div>
         ) : !user ? (
           <>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#a5ce71]">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-700">
               Secure sign-in
             </p>
             <h1 className="text-2xl font-semibold tracking-tight">
               Your store, your workspace.
             </h1>
-            <p className="mt-2 text-sm leading-6 text-[#a6b5aa]">
+            <p className="mt-2 text-sm leading-6 text-slate-500">
               Sign in with Google, then authorize the Shopify store you want to manage.
             </p>
             <button
               type="button"
               onClick={onSignIn}
-              className="mt-7 flex h-12 w-full items-center justify-center gap-3 rounded-xl bg-[#a5ce71] text-sm font-semibold text-[#17261b] transition hover:bg-[#b4dc80]"
+              className="mt-7 flex h-12 w-full items-center justify-center gap-3 rounded-xl bg-emerald-700 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800"
             >
               Continue with Google
               <ArrowRight size={16} />
@@ -91,28 +91,28 @@ export default function AccessScreen({
           </>
         ) : (
           <>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#a5ce71]">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-700">
               Connect a Shopify store
             </p>
             <h1 className="text-2xl font-semibold tracking-tight">
               Welcome{user.displayName ? `, ${user.displayName}` : ""}.
             </h1>
-            <p className="mt-2 text-sm leading-6 text-[#a6b5aa]">
+            <p className="mt-2 text-sm leading-6 text-slate-500">
               {user.email ?? "Signed in"} · Connect your own store securely through Shopify.
             </p>
 
             {shops.length > 0 ? (
               <div className="mt-6 space-y-2">
-                <p className="text-xs font-medium text-[#d3ddd5]">Your stores</p>
+                <p className="text-xs font-medium text-slate-700">Your stores</p>
                 {shops.map((shop) => (
                   <button
                     key={shop.id}
                     type="button"
                     onClick={() => onSelectShop(shop.id)}
-                    className="flex h-12 w-full items-center justify-between rounded-xl border border-white/10 bg-[#0c1510]/70 px-4 text-left text-sm transition hover:border-[#a5ce71]/50 hover:bg-[#0c1510]"
+                    className="flex h-12 w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-left text-sm text-slate-800 transition hover:border-emerald-200 hover:bg-emerald-50/50"
                   >
                     <span className="truncate">{shop.domain}</span>
-                    <ArrowRight size={16} className="shrink-0 text-[#a5ce71]" />
+                    <ArrowRight size={16} className="shrink-0 text-emerald-700" />
                   </button>
                 ))}
               </div>
@@ -120,23 +120,23 @@ export default function AccessScreen({
 
             <ol className="mt-6 space-y-4">
               <li className="flex gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#a5ce71] text-xs font-bold text-[#17261b]">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white">
                   1
                 </span>
                 <div className="min-w-0 flex-1">
                   <label
                     htmlFor="shop-domain"
-                    className="block text-xs font-semibold text-[#d3ddd5]"
+                    className="block text-xs font-semibold text-slate-700"
                   >
                     Enter your Shopify store domain
                   </label>
-                  <p className="mt-1 text-[11px] leading-5 text-[#a6b5aa]">
-                    Use the <span className="font-medium text-white">.myshopify.com</span>{" "}
+                  <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                    Use the <span className="font-medium text-slate-900">.myshopify.com</span>{" "}
                     address, not your storefront URL. Find it in Shopify admin
                     under Settings → Domains.
                   </p>
                   <form onSubmit={submitShop} className="mt-3 space-y-3">
-                    <div className="flex h-12 items-center rounded-xl border border-white/10 bg-[#0c1510]/70 px-4 transition focus-within:border-[#a5ce71]/60 focus-within:ring-4 focus-within:ring-[#a5ce71]/10">
+                    <div className="flex h-12 items-center rounded-xl border border-slate-200 bg-white px-4 transition focus-within:border-emerald-300 focus-within:ring-4 focus-within:ring-emerald-50">
                       <input
                         id="shop-domain"
                         name="shop"
@@ -144,7 +144,7 @@ export default function AccessScreen({
                         value={shopDomain}
                         onChange={(event) => setShopDomain(event.target.value)}
                         placeholder="your-store.myshopify.com"
-                        className="h-full min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-[#67786c]"
+                        className="h-full min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
                         autoComplete="url"
                         autoCapitalize="none"
                         spellCheck={false}
@@ -154,7 +154,7 @@ export default function AccessScreen({
                     <button
                       type="submit"
                       disabled={!shopDomain.trim() || isConnecting}
-                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#a5ce71]/30 bg-[#a5ce71]/10 text-sm font-semibold text-[#c4e59b] transition hover:bg-[#a5ce71]/20 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isConnecting ? (
                         <LoaderCircle size={16} className="animate-spin" />
@@ -169,14 +169,14 @@ export default function AccessScreen({
                 </div>
               </li>
               <li className="flex gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-white/20 text-xs font-semibold text-[#d3ddd5]">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-slate-300 text-xs font-semibold text-slate-700">
                   2
                 </span>
                 <div>
-                  <p className="text-xs font-semibold text-[#d3ddd5]">
+                  <p className="text-xs font-semibold text-slate-700">
                     Review and approve access
                   </p>
-                  <p className="mt-1 text-[11px] leading-5 text-[#a6b5aa]">
+                  <p className="mt-1 text-[11px] leading-5 text-slate-500">
                     Shopify will show the requested product, inventory, order,
                     and publishing permissions. Sign in to the correct store
                     and approve to continue.
@@ -184,14 +184,14 @@ export default function AccessScreen({
                 </div>
               </li>
               <li className="flex gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-white/20 text-xs font-semibold text-[#d3ddd5]">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-slate-300 text-xs font-semibold text-slate-700">
                   3
                 </span>
                 <div>
-                  <p className="text-xs font-semibold text-[#d3ddd5]">
+                  <p className="text-xs font-semibold text-slate-700">
                     Return to Helious AI
                   </p>
-                  <p className="mt-1 text-[11px] leading-5 text-[#a6b5aa]">
+                  <p className="mt-1 text-[11px] leading-5 text-slate-500">
                     We securely save the store authorization on our server. You
                     never need to paste an API key, password, or access token here.
                   </p>
@@ -203,7 +203,7 @@ export default function AccessScreen({
         )}
 
         {error ? (
-          <p role="alert" className="mt-5 flex items-start gap-2 text-xs leading-5 text-[#ffb2a7]">
+          <p role="alert" className="mt-5 flex items-start gap-2 text-xs leading-5 text-rose-700">
             <AlertCircle size={15} className="mt-0.5 shrink-0" />
             {error}
           </p>

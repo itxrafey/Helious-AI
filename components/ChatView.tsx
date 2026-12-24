@@ -88,6 +88,11 @@ const quickActions = [
   { label: "Audit low stock", prompt: starterActions[2].prompt },
   { label: "Show recent orders", prompt: starterActions[3].prompt },
   { label: "Create a product", prompt: starterActions[1].prompt },
+  {
+    label: "Restock suggestions",
+    prompt:
+      "Suggest which products I should restock first, based on current stock levels and recent orders.",
+  },
 ];
 
 const toolLabels: Record<string, string> = {
@@ -761,7 +766,7 @@ export default function ChatView({
           </div>
         </div>
 
-        <div className="shrink-0 border-t border-slate-200 bg-white/90 p-2 backdrop-blur-md sm:p-3">
+        <div className="relative z-10 shrink-0 bg-gradient-to-t from-[#f4f7f2] via-[#f4f7f2]/90 to-transparent px-3 pb-3 pt-6 sm:px-4 sm:pb-5">
           <div className="mx-auto w-full min-w-0 max-w-3xl">
             <div className="mb-2 flex flex-wrap items-center gap-1.5 pb-0.5">
               {quickActions.map(({ label, prompt }) => (
@@ -770,7 +775,7 @@ export default function ChatView({
                   type="button"
                   onClick={() => submitPrompt(prompt)}
                   disabled={isBusy}
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-[10px] font-medium text-slate-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[11px]"
+                  className="inline-flex h-8 min-w-fit flex-1 items-center justify-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-3 text-[10px] font-medium text-slate-600 shadow-sm shadow-slate-900/5 backdrop-blur transition hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[11px]"
                 >
                   <Zap size={11} className="text-emerald-700" />
                   {label}
@@ -779,7 +784,7 @@ export default function ChatView({
             </div>
             <form
               onSubmit={submitChat}
-              className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm transition focus-within:border-emerald-300 focus-within:ring-4 focus-within:ring-emerald-50"
+              className="rounded-3xl border border-slate-200/80 bg-white/95 p-2.5 shadow-[0_12px_40px_-8px_rgba(36,53,42,0.22),0_2px_8px_rgba(36,53,42,0.06)] ring-1 ring-white backdrop-blur-xl transition focus-within:border-emerald-300 focus-within:shadow-[0_16px_48px_-8px_rgba(4,120,87,0.28),0_2px_8px_rgba(36,53,42,0.06)] focus-within:ring-4 focus-within:ring-emerald-50"
             >
               <textarea
                 ref={composerRef}
@@ -789,7 +794,7 @@ export default function ChatView({
                 placeholder="Ask your inventory assistant..."
                 aria-label="Message Helious AI"
                 rows={1}
-                className="max-h-40 min-h-10 w-full resize-none overflow-y-auto bg-transparent px-3 py-2 text-sm leading-5 text-slate-800 outline-none placeholder:text-slate-400"
+                className="composer-input max-h-40 min-h-10 w-full resize-none overflow-y-auto bg-transparent px-3 py-2 text-sm leading-5 text-slate-800 outline-none placeholder:text-slate-400"
               />
               <div className="flex items-center justify-between gap-3 px-1">
                 <span className="min-w-0 truncate pl-2 text-[10px] text-slate-400">
@@ -818,7 +823,7 @@ export default function ChatView({
                       type="submit"
                       disabled={!draft.trim()}
                       aria-label="Send message"
-                      className="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                      className="flex size-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-700 text-white shadow-md shadow-emerald-700/30 transition hover:from-emerald-700 hover:to-emerald-800 hover:shadow-lg disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                     >
                       <Send size={15} />
                     </button>
